@@ -1,0 +1,9 @@
+<!-- Supabase → Authentication → Email Templates → "Reset Password" -->
+<!-- Asunto sugerido: Crea tu nueva contraseña · Bioinstituto -->
+<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b2428">
+  <h2 style="color:#0e5e6f">Nueva contraseña</h2>
+  <p>Recibimos una solicitud para crear o cambiar la contraseña de tu cuenta en la plataforma de alumnos de Bioinstituto.</p>
+  <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/nueva-contrasena"
+        style="background:#0e5e6f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Crear nueva contraseña</a></p>
+  <p style="font-size:12px;color:#666">Si no lo solicitaste, ignora este correo.</p>
+</div>

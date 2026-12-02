@@ -1,0 +1,86 @@
+export type Role = "student" | "admin";
+export type Modality = "live" | "recorded";
+export type Plan = "monthly" | "full" | "scholarship" | "courtesy";
+export type EnrollmentStatus = "active" | "revoked";
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  role: Role;
+  created_at: string;
+  last_seen_at: string | null;
+}
+
+export interface Course {
+  id: string;
+  slug: string;
+  title: string;
+  short_description: string | null;
+  description: string | null;
+  cover_url: string | null;
+  modality: Modality;
+  installments_total: number;
+  starts_on: string | null;
+  ends_on: string | null;
+  renew_url: string | null;
+  hotmart_product_id: string | null;
+  published: boolean;
+  created_at: string;
+}
+
+export interface CourseLive {
+  course_id: string;
+  zoom_url: string | null;
+  zoom_meeting_id: string | null;
+  zoom_passcode: string | null;
+  schedule_text: string | null;
+  next_session_at: string | null;
+}
+
+export interface Lesson {
+  id: string;
+  course_id: string;
+  module: string | null;
+  title: string;
+  description: string | null;
+  youtube_id: string;
+  position: number;
+  recorded_on: string | null;
+  published: boolean;
+}
+
+export interface Enrollment {
+  id: string;
+  user_id: string;
+  course_id: string;
+  plan: Plan;
+  status: EnrollmentStatus;
+  access_until: string | null;
+  paid_in_full: boolean;
+  installments_paid: number;
+  source: string;
+  external_ref: string | null;
+  notes: string | null;
+  created_at: string;
+  /** Campo calculado por la base de datos: public.enrollment_active() */
+  enrollment_active?: boolean;
+}
+
+export interface Payment {
+  id: string;
+  enrollment_id: string | null;
+  user_id: string | null;
+  course_id: string | null;
+  provider: string;
+  external_id: string | null;
+  amount: number | null;
+  currency: string;
+  status: string;
+  months_covered: number;
+  paid_at: string;
+  notes: string | null;
+}
+
+export type ActionResult = { ok?: string; error?: string } | null;

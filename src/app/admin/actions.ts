@@ -1,0 +1,291 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { assertAdmin, siteUrl } from "@/lib/auth";
+import { endOfDayInTz, localDateTimeInTz, slugify } from "@/lib/format";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { ActionResult, Plan } from "@/lib/types";
+import { parseLessonLines, parseYouTubeId } from "@/lib/youtube";
+
+const PLANS: Plan[] = ["monthly", "full", "scholarship", "courtesy"];
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const strOrNull = (fd: FormData, k: string) => str(fd, k) || null;
+
+// ======================= ALUMNOS =======================
+
+/** Crea (o encuentra) al alumno, le envía la invitación por correo y opcionalmente lo inscribe. */
+export async function createStudent(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  await assertAdmin();
+  const admin = createAdminClient();
+  const email = str(fd, "email").toLowerCase();
+  const full_name = str(fd, "full_name");
+  const phone = strOrNull(fd, "phone");
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Correo no válido." };
+
+  let userId: string;
+  const { data: existing } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+  if (existing) {
+    userId = existing.id;
+  } else {
+    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: { full_name },
+      redirectTo: `${siteUrl()}/auth/confirm?next=/nueva-contrasena`,
+    });
+    if (error || !data.user) return { error: `No se pudo crear la cuenta: ${error?.message ?? "error desconocido"}` };
+    userId = data.user.id;
+  }
+
+  await admin.from("profiles").update({ full_name, phone }).eq("id", userId);
+
+  const courseId = str(fd, "course_id");
+  if (courseId) {
+    const res = await insertEnrollment(userId, courseId, fd);
+    if (res?.error) return res;
+  }
+
+  revalidatePath("/admin/alumnos");
+  redirect(`/admin/alumnos/${userId}?creado=${existing ? "existente" : "nuevo"}`);
+}
+
+export async function updateStudent(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ full_name: str(fd, "full_name"), phone: strOrNull(fd, "phone") })
+    .eq("id", userId);
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/alumnos/${userId}`);
+  return { ok: "Datos guardados." };
+}
+
+/** Reenvía el correo de acceso: invitación si nunca entró, recuperación si ya tenía contraseña. */
+export async function sendAccessEmail(userId: string): Promise<ActionResult> {
+  await assertAdmin();
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data.user?.email) return { error: "No se encontró el usuario." };
+  const redirectTo = `${siteUrl()}/auth/confirm?next=/nueva-contrasena`;
+
+  if (!data.user.email_confirmed_at) {
+    const r = await admin.auth.admin.inviteUserByEmail(data.user.email, { redirectTo });
+    if (r.error) return { error: r.error.message };
+    return { ok: "Invitación reenviada." };
+  }
+  const r = await admin.auth.resetPasswordForEmail(data.user.email, { redirectTo });
+  if (r.error) return { error: r.error.message };
+  return { ok: "Se envió un enlace para crear una nueva contraseña." };
+}
+
+// ======================= INSCRIPCIONES =======================
+
+async function insertEnrollment(userId: string, courseId: string, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const plan = str(fd, "plan") as Plan;
+  if (!PLANS.includes(plan)) return { error: "Tipo de acceso no válido." };
+  const accessDate = str(fd, "access_until");
+
+  const { data: enr, error } = await supabase
+    .from("enrollments")
+    .insert({
+      user_id: userId,
+      course_id: courseId,
+      plan,
+      access_until: accessDate ? endOfDayInTz(accessDate) : null,
+      notes: strOrNull(fd, "notes"),
+      source: "manual",
+    })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return { error: "Ese alumno ya está inscrito en ese curso." };
+    return { error: error.message };
+  }
+
+  // Opcional: registrar el primer pago al mismo tiempo (extiende 1+ meses desde hoy).
+  const months = Number(str(fd, "pay_months") || 0);
+  if (plan === "monthly" && months > 0) {
+    const { error: payErr } = await supabase.rpc("apply_payment", {
+      p_enrollment: enr.id,
+      p_months: months,
+      p_amount: str(fd, "amount") ? Number(str(fd, "amount")) : null,
+      p_currency: str(fd, "currency") || "MXN",
+      p_provider: str(fd, "provider") || "manual",
+    });
+    if (payErr) return { error: payErr.message };
+  }
+  return null;
+}
+
+export async function enrollStudent(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const courseId = str(fd, "course_id");
+  if (!courseId) return { error: "Elige un curso." };
+  const res = await insertEnrollment(userId, courseId, fd);
+  if (res?.error) return res;
+  revalidatePath(`/admin/alumnos/${userId}`);
+  return { ok: "Alumno inscrito." };
+}
+
+export async function updateEnrollment(enrollmentId: string, userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const plan = str(fd, "plan") as Plan;
+  if (!PLANS.includes(plan)) return { error: "Tipo de acceso no válido." };
+  const accessDate = str(fd, "access_until");
+  const lifetime = fd.get("paid_in_full") === "on";
+
+  const { error } = await supabase
+    .from("enrollments")
+    .update({
+      plan,
+      status: str(fd, "status") === "revoked" ? "revoked" : "active",
+      access_until: accessDate ? endOfDayInTz(accessDate) : null,
+      installments_paid: Math.max(0, Number(str(fd, "installments_paid") || 0)),
+      paid_in_full: lifetime,
+      notes: strOrNull(fd, "notes"),
+    })
+    .eq("id", enrollmentId);
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/alumnos/${userId}`);
+  return { ok: "Inscripción actualizada." };
+}
+
+export async function registerPayment(enrollmentId: string, userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const months = Number(str(fd, "months") || 1);
+  if (!Number.isInteger(months) || months < 0 || months > 24) return { error: "Meses no válidos." };
+  const { error } = await supabase.rpc("apply_payment", {
+    p_enrollment: enrollmentId,
+    p_months: months,
+    p_amount: str(fd, "amount") ? Number(str(fd, "amount")) : null,
+    p_currency: str(fd, "currency") || "MXN",
+    p_provider: str(fd, "provider") || "manual",
+    p_notes: strOrNull(fd, "notes"),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/alumnos/${userId}`);
+  return { ok: `Pago registrado: +${months} mes(es) de acceso.` };
+}
+
+export async function deleteEnrollment(enrollmentId: string, userId: string) {
+  const { supabase } = await assertAdmin();
+  await supabase.from("enrollments").delete().eq("id", enrollmentId);
+  revalidatePath(`/admin/alumnos/${userId}`);
+}
+
+// ======================= CURSOS =======================
+
+function courseFields(fd: FormData) {
+  return {
+    title: str(fd, "title"),
+    short_description: strOrNull(fd, "short_description"),
+    description: strOrNull(fd, "description"),
+    cover_url: strOrNull(fd, "cover_url"),
+    modality: str(fd, "modality") === "recorded" ? "recorded" : "live",
+    installments_total: Math.max(1, Number(str(fd, "installments_total") || 1)),
+    starts_on: strOrNull(fd, "starts_on"),
+    ends_on: strOrNull(fd, "ends_on"),
+    renew_url: strOrNull(fd, "renew_url"),
+    hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
+  };
+}
+
+export async function createCourse(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const fields = courseFields(fd);
+  if (!fields.title) return { error: "Escribe el nombre del curso." };
+  const slug = slugify(str(fd, "slug") || fields.title);
+  const { data, error } = await supabase.from("courses").insert({ ...fields, slug }).select("id").single();
+  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  redirect(`/admin/cursos/${data.id}`);
+}
+
+export async function updateCourse(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const fields = courseFields(fd);
+  if (!fields.title) return { error: "Escribe el nombre del curso." };
+  const { error } = await supabase
+    .from("courses")
+    .update({ ...fields, slug: slugify(str(fd, "slug") || fields.title), published: fd.get("published") === "on" })
+    .eq("id", courseId);
+  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  revalidatePath(`/admin/cursos/${courseId}`);
+  return { ok: "Curso guardado." };
+}
+
+export async function updateLive(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const next = str(fd, "next_session_at");
+  const { error } = await supabase.from("course_live").upsert({
+    course_id: courseId,
+    zoom_url: strOrNull(fd, "zoom_url"),
+    zoom_meeting_id: strOrNull(fd, "zoom_meeting_id"),
+    zoom_passcode: strOrNull(fd, "zoom_passcode"),
+    schedule_text: strOrNull(fd, "schedule_text"),
+    next_session_at: next ? localDateTimeInTz(next) : null,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/cursos/${courseId}`);
+  return { ok: "Datos de Zoom guardados." };
+}
+
+export async function addLessons(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const parsed = parseLessonLines(str(fd, "lines"));
+  if (parsed.length === 0) return { error: "Pega al menos un enlace de YouTube." };
+  const bad = parsed.filter((p) => !p.youtubeId);
+  if (bad.length) return { error: `No reconozco el video en: “${bad[0].line}”` };
+
+  const { data: last } = await supabase
+    .from("lessons")
+    .select("position")
+    .eq("course_id", courseId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { count } = await supabase.from("lessons").select("id", { count: "exact", head: true }).eq("course_id", courseId);
+  let pos = (last?.position ?? 0) + 1;
+  let n = (count ?? 0) + 1;
+
+  const moduleName = strOrNull(fd, "module");
+  const recorded_on = strOrNull(fd, "recorded_on");
+  const rows = parsed.map((p) => ({
+    course_id: courseId,
+    module: moduleName,
+    recorded_on,
+    title: p.title || `Clase ${n++}`,
+    youtube_id: p.youtubeId!,
+    position: pos++,
+  }));
+  const { error } = await supabase.from("lessons").insert(rows);
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/cursos/${courseId}`);
+  return { ok: `${rows.length} clase(s) agregada(s).` };
+}
+
+export async function updateLesson(lessonId: string, courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const youtube_id = parseYouTubeId(str(fd, "youtube"));
+  if (!youtube_id) return { error: "Enlace de YouTube no válido." };
+  const { error } = await supabase
+    .from("lessons")
+    .update({
+      title: str(fd, "title"),
+      module: strOrNull(fd, "module"),
+      description: strOrNull(fd, "description"),
+      recorded_on: strOrNull(fd, "recorded_on"),
+      position: Number(str(fd, "position") || 0),
+      youtube_id,
+      published: fd.get("published") === "on",
+    })
+    .eq("id", lessonId);
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/cursos/${courseId}`);
+  return { ok: "Clase guardada." };
+}
+
+export async function deleteLesson(lessonId: string, courseId: string) {
+  const { supabase } = await assertAdmin();
+  await supabase.from("lessons").delete().eq("id", lessonId);
+  revalidatePath(`/admin/cursos/${courseId}`);
+}

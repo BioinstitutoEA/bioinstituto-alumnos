@@ -1,0 +1,10 @@
+<!-- Supabase → Authentication → Email Templates → "Invite user" -->
+<!-- Asunto sugerido: Tu acceso a la plataforma de alumnos de Bioinstituto -->
+<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b2428">
+  <h2 style="color:#0e5e6f">¡Bienvenido(a) a Bioinstituto!</h2>
+  <p>Ya tienes acceso a la plataforma de alumnos, donde encontrarás tus clases grabadas, el enlace a las clases en vivo y tus materiales.</p>
+  <p>Para entrar por primera vez, crea tu contraseña:</p>
+  <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/nueva-contrasena"
+        style="background:#0e5e6f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Crear mi contraseña</a></p>
+  <p style="font-size:12px;color:#666">Si el botón no funciona o ya expiró, entra a {{ .SiteURL }}/recuperar y escribe este mismo correo.</p>
+</div>
