@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { accessInfo } from "@/lib/access";
+import { accessInfo, renewHref } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import type { Course, CourseLive, Enrollment } from "@/lib/types";
@@ -82,8 +82,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <div className="mt-auto pt-2">
                   {info.active ? (
                     <Link href={`/cursos/${r.course.slug}`} className="btn-primary w-full">Entrar al curso</Link>
-                  ) : r.course.renew_url && r.status === "active" ? (
-                    <a href={r.course.renew_url} className="btn-primary w-full" target="_blank" rel="noreferrer">Pagar mensualidad</a>
+                  ) : renewHref(r.course) && r.status === "active" ? (
+                    <a href={renewHref(r.course)!} className="btn-primary w-full">Pagar mensualidad</a>
                   ) : (
                     <Link href={`/cursos/${r.course.slug}`} className="btn-secondary w-full">Ver detalles</Link>
                   )}

@@ -186,6 +186,10 @@ function courseFields(fd: FormData) {
     ends_on: strOrNull(fd, "ends_on"),
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
+    price_monthly: str(fd, "price_monthly") ? Number(str(fd, "price_monthly")) : null,
+    price_full: str(fd, "price_full") ? Number(str(fd, "price_full")) : null,
+    currency: str(fd, "currency") || "MXN",
+    enrollment_open: fd.get("enrollment_open") === "on",
   };
 }
 
@@ -288,4 +292,23 @@ export async function deleteLesson(lessonId: string, courseId: string) {
   const { supabase } = await assertAdmin();
   await supabase.from("lessons").delete().eq("id", lessonId);
   revalidatePath(`/admin/cursos/${courseId}`);
+}
+
+// ======================= PAGOS =======================
+
+/** Vuelve a procesar un aviso de Hotmart con error (p. ej. después de vincular el producto al curso). */
+export async function reprocessHotmart(eventRowId: string) {
+  await assertAdmin();
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { handleHotmart } = await import("@/lib/payments/handlers/hotmart");
+  const { finishWebhook } = await import("@/lib/payments/fulfill");
+  const admin = createAdminClient();
+  const { data: ev } = await admin.from("webhook_events").select("*").eq("id", eventRowId).single();
+  if (!ev || ev.provider !== "hotmart") return;
+  try {
+    await finishWebhook(ev.id, await handleHotmart(ev.payload));
+  } catch (e) {
+    await finishWebhook(ev.id, "error", String(e instanceof Error ? e.message : e));
+  }
+  revalidatePath("/admin/pagos");
 }

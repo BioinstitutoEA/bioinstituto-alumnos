@@ -5,7 +5,7 @@ import { accessInfo, PLAN_LABEL } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, money } from "@/lib/format";
 import type { Course, Enrollment, Payment } from "@/lib/types";
-import { updateMyProfile } from "../actions";
+import { openCardPortal, updateMyProfile } from "../actions";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -55,7 +55,17 @@ export default async function AccountPage() {
                       {e.plan === "monthly" && !e.paid_in_full && ` · ${e.installments_paid} de ${e.course.installments_total} mensualidades`}
                     </div>
                   </div>
-                  <Badge tone={info.tone}>{info.label}</Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {e.subscription_provider && !e.paid_in_full && (
+                      <span className="text-xs text-black/50">Cobro automático: {e.subscription_provider === "stripe" ? "tarjeta" : e.subscription_provider === "mercadopago" ? "Mercado Pago" : e.subscription_provider === "paypal" ? "PayPal" : "Hotmart"}</span>
+                    )}
+                    {e.subscription_provider === "stripe" && !e.paid_in_full && (
+                      <form action={openCardPortal.bind(null, e.id)}>
+                        <button className="link text-xs">Actualizar tarjeta</button>
+                      </form>
+                    )}
+                    <Badge tone={info.tone}>{info.label}</Badge>
+                  </div>
                 </li>
               );
             })}

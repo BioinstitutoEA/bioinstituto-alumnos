@@ -1,4 +1,4 @@
-import type { Enrollment, Plan } from "./types";
+import type { Course, Enrollment, Plan } from "./types";
 import { fmtDate } from "./format";
 
 export const PLAN_LABEL: Record<Plan, string> = {
@@ -24,4 +24,11 @@ export function accessInfo(e: Enrollment): { active: boolean; label: string; ton
   if (!active) return { active, label: `Vencido el ${fmtDate(e.access_until)}`, tone: "bad" };
   const days = (new Date(e.access_until).getTime() - Date.now()) / 86_400_000;
   return { active, label: `Activo hasta ${fmtDate(e.access_until)}`, tone: days <= 5 ? "warn" : "ok" };
+}
+
+/** A dónde mandar al alumno para pagar/renovar: enlace externo si existe, si no la página de inscripción. */
+export function renewHref(course: Pick<Course, "slug" | "renew_url" | "enrollment_open" | "price_monthly" | "price_full">) {
+  if (course.renew_url) return course.renew_url;
+  if (course.enrollment_open && (course.price_monthly || course.price_full)) return `/inscripcion/${course.slug}`;
+  return null;
 }

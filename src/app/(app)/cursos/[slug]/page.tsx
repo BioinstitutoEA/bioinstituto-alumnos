@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { accessInfo } from "@/lib/access";
+import { accessInfo, renewHref } from "@/lib/access";
+import { openCardPortal } from "../../actions";
 import { fmtDate } from "@/lib/format";
 import { groupByModule, loadCourse } from "./data";
 
@@ -34,8 +35,19 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
               ? "Tu acceso fue retirado. Si crees que es un error, contáctanos."
               : "No tenemos registrado el pago de tu mensualidad vigente. En cuanto se registre tu pago, el acceso se reactiva automáticamente."}
           </p>
-          {course.renew_url && enrollment?.status === "active" && (
-            <a href={course.renew_url} target="_blank" rel="noreferrer" className="btn-primary mt-4">Pagar mensualidad</a>
+          {enrollment?.status === "active" && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {enrollment.subscription_provider === "stripe" && (
+                <form action={openCardPortal.bind(null, enrollment.id)}>
+                  <button className="btn-primary">Actualizar tarjeta / pagar pendiente</button>
+                </form>
+              )}
+              {renewHref(course) && (
+                <a href={renewHref(course)!} className={enrollment.subscription_provider === "stripe" ? "btn-secondary" : "btn-primary"}>
+                  Pagar mensualidad
+                </a>
+              )}
+            </div>
           )}
         </div>
       )}

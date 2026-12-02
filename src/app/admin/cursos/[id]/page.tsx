@@ -34,6 +34,9 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="h1">{course.title}</h1>
           <Link href={`/cursos/${course.slug}`} className="link text-sm">Ver como alumno ↗</Link>
+          {course.enrollment_open && (
+            <Link href={`/inscripcion/${course.slug}`} className="link text-sm">Página de inscripción ↗</Link>
+          )}
         </div>
       </div>
 

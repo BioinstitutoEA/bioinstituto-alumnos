@@ -57,8 +57,15 @@ create table public.courses (
   installments_total int  not null default 1 check (installments_total >= 1),
   starts_on          date,
   ends_on            date,
-  renew_url          text,      -- enlace para pagar/renovar la mensualidad
-  hotmart_product_id text,      -- Fase 2: vincular pagos de Hotmart
+  renew_url          text,      -- opcional: enlace externo para pagar (si no, se usa /inscripcion/<slug>)
+  hotmart_product_id text,      -- ID del producto en Hotmart (sus pagos activan este curso)
+  price_monthly      numeric(12, 2),  -- precio de cada mensualidad (vacío = no se vende en mensualidades)
+  price_full         numeric(12, 2),  -- precio del curso completo (vacío = no se vende completo)
+  currency           text not null default 'MXN',
+  enrollment_open    boolean not null default false,  -- visible en /inscripcion para comprar
+  paypal_product_id  text,      -- uso interno (se crean solos)
+  paypal_plan_id     text,
+  paypal_plan_key    text,
   published          boolean not null default true,
   created_at         timestamptz not null default now()
 );
@@ -100,13 +107,15 @@ create table public.enrollments (
   paid_in_full      boolean not null default false,
   installments_paid int     not null default 0 check (installments_paid >= 0),
   source            text    not null default 'manual',   -- manual | hotmart | stripe | mercadopago | paypal
-  external_ref      text,                                -- id de suscripción externa (Fase 2)
+  subscription_provider text,                            -- quién cobra la mensualidad automática
+  subscription_id   text,                                -- id de la suscripción en ese procesador
   notes             text,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   unique (user_id, course_id)
 );
 create index enrollments_course_idx on public.enrollments (course_id);
+create index enrollments_subscription_idx on public.enrollments (subscription_provider, subscription_id);
 
 -- Regla única de acceso. La usan la base de datos (RLS) y la app.
 create function public.enrollment_active(e public.enrollments) returns boolean
@@ -167,17 +176,19 @@ create table public.payments (
 );
 create index payments_user_idx on public.payments (user_id);
 
--- Registra un pago y extiende el acceso N meses.
--- Si el acceso ya venció, los meses cuentan desde hoy (sin días de gracia).
+-- Registra un pago y extiende el acceso.
+--  · Pago manual: N meses; si el acceso ya venció, cuentan desde hoy (sin días de gracia).
+--  · Cobro automático: el acceso llega hasta "p_period_end" (fin del periodo pagado).
 create function public.apply_payment(
   p_enrollment  uuid,
   p_months      int,
-  p_amount      numeric default null,
-  p_currency    text    default 'MXN',
-  p_provider    text    default 'manual',
-  p_external_id text    default null,
-  p_notes       text    default null,
-  p_raw         jsonb   default null
+  p_amount      numeric     default null,
+  p_currency    text        default 'MXN',
+  p_provider    text        default 'manual',
+  p_external_id text        default null,
+  p_notes       text        default null,
+  p_raw         jsonb       default null,
+  p_period_end  timestamptz default null
 ) returns public.enrollments
 language plpgsql security definer set search_path = public as $$
 declare
@@ -204,14 +215,51 @@ begin
 
   update public.enrollments
      set installments_paid = installments_paid + greatest(p_months, 0),
-         access_until = greatest(coalesce(access_until, now()), now())
-                        + make_interval(months => greatest(p_months, 0)),
+         access_until = case
+           when p_months <= 0 then access_until
+           when p_period_end is not null then greatest(coalesce(access_until, now()), p_period_end)
+           else greatest(coalesce(access_until, now()), now()) + make_interval(months => p_months)
+         end,
          status = 'active'
    where id = e.id
   returning * into e;
 
   return e;
 end $$;
+
+-- ---------- Cobros dentro de la plataforma ----------
+-- Cada intento de compra en /inscripcion. Une el pago del procesador con el curso y el alumno.
+create table public.checkouts (
+  id            uuid primary key default gen_random_uuid(),
+  course_id     uuid not null references public.courses (id) on delete cascade,
+  kind          text not null check (kind in ('monthly', 'full')),
+  provider      text not null check (provider in ('stripe', 'mercadopago', 'paypal')),
+  email         text not null,
+  full_name     text not null default '',
+  phone         text,
+  amount        numeric(12, 2) not null,
+  currency      text not null,
+  status        text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'cancelled')),
+  provider_ref  text,      -- id de sesión / orden / suscripción en el procesador
+  user_id       uuid references public.profiles (id) on delete set null,
+  enrollment_id uuid references public.enrollments (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  completed_at  timestamptz
+);
+create index checkouts_provider_ref_idx on public.checkouts (provider, provider_ref);
+
+-- Bitácora de avisos recibidos de Stripe, Mercado Pago, PayPal y Hotmart.
+create table public.webhook_events (
+  id         uuid primary key default gen_random_uuid(),
+  provider   text not null,
+  event_id   text not null,
+  event_type text,
+  payload    jsonb,
+  status     text not null default 'received' check (status in ('received', 'processed', 'ignored', 'error')),
+  error      text,
+  created_at timestamptz not null default now(),
+  unique (provider, event_id)
+);
 
 -- ---------- Progreso ----------
 create table public.lesson_progress (
@@ -231,6 +279,8 @@ alter table public.lessons         enable row level security;
 alter table public.enrollments     enable row level security;
 alter table public.payments        enable row level security;
 alter table public.lesson_progress enable row level security;
+alter table public.checkouts       enable row level security;
+alter table public.webhook_events  enable row level security;
 
 -- Perfiles: cada quien ve el suyo; el admin ve todos.
 create policy profiles_select on public.profiles for select to authenticated
@@ -279,6 +329,10 @@ create policy progress_insert on public.lesson_progress for insert to authentica
   );
 create policy progress_delete on public.lesson_progress for delete to authenticated
   using (user_id = auth.uid());
+
+-- Cobros y avisos: solo el admin los consulta (el servidor los escribe con la llave de servicio).
+create policy checkouts_admin on public.checkouts for select to authenticated using (public.is_admin());
+create policy webhooks_admin on public.webhook_events for select to authenticated using (public.is_admin());
 
 -- Nadie anónimo ve nada.
 revoke all on all tables in schema public from anon;
