@@ -1,4 +1,5 @@
 import "server-only";
+import { fullLabel } from "./config";
 import crypto from "node:crypto";
 import { siteUrl } from "@/lib/auth";
 import type { Course } from "@/lib/types";
@@ -34,7 +35,7 @@ export async function createMpCheckout(c: CheckoutRow, course: Course) {
       method: "POST",
       idempotencyKey: c.id,
       body: JSON.stringify({
-        items: [{ id: course.id, title: `${course.title} — curso completo`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
+        items: [{ id: course.id, title: `${course.title} — ${fullLabel(course)}`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
         payer: { email: c.email, name: c.full_name },
         external_reference: c.id,
         metadata: { checkout_id: c.id },

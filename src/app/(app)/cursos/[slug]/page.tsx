@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { accessInfo, renewHref } from "@/lib/access";
+import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
+import type { Course } from "@/lib/types";
 import { fmtDate } from "@/lib/format";
 import { ticketCode } from "@/lib/email/purchase";
 import { openCardPortal } from "../../actions";
@@ -14,8 +15,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { course, enrollment, hasAccess, lessons, live, venue, done } = await loadCourse(slug);
-  const info = enrollment ? accessInfo(enrollment) : null;
+  const { supabase, course, enrollment, hasAccess, viaMembership, lessons, live, venue, done } = await loadCourse(slug);
+  const info = enrollment?.enrollment_active || !viaMembership ? (enrollment ? accessInfo(enrollment) : null) : null;
+  // Membresía: cursos que incluye.
+  const { data: items } =
+    course.modality === "membership"
+      ? await supabase.from("membership_items").select("course:courses(slug, title, short_description, modality)").eq("membership_id", course.id)
+      : { data: null };
+  const included = ((items ?? []) as unknown as { course: Pick<Course, "slug" | "title" | "short_description" | "modality"> | null }[])
+    .map((i) => i.course)
+    .filter((c): c is Pick<Course, "slug" | "title" | "short_description" | "modality"> => !!c);
 
   return (
     <div className="space-y-6">
@@ -24,6 +33,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="h1">{course.title}</h1>
           {info && <Badge tone={info.tone}>{info.label}</Badge>}
+          {viaMembership && !info && <Badge tone="life">Incluido en tu membresía</Badge>}
         </div>
         {course.short_description && <p className="mt-1 text-black/60">{course.short_description}</p>}
       </div>
@@ -76,6 +86,31 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
+      {hasAccess && included.length > 0 && (
+        <section className="card space-y-3">
+          <h2 className="h2">Cursos incluidos en tu membresía</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {included.map((c) => (
+              <Link key={c.slug} href={`/cursos/${c.slug}`} className="rounded-lg border border-black/10 p-3 hover:border-brand/40 hover:bg-brand-soft">
+                <div className="font-medium">{c.title}</div>
+                <div className="text-xs text-black/50">{MODALITY_LABEL[c.modality]}</div>
+                {c.short_description && <p className="mt-1 text-sm text-black/60">{c.short_description}</p>}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {hasAccess && course.includes_clone && (
+        <section className="card flex flex-col gap-3 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="h2">Clon de Erik incluido</h2>
+            <p className="text-sm text-black/70">Consulta sin límite al clon de Erik sobre tus síntomas y lo que estás viviendo.</p>
+          </div>
+          <a href="/clon" className="btn-primary">Abrir chat</a>
+        </section>
+      )}
+
       {hasAccess && course.modality === "in_person" && (
         <section className="card space-y-3 border-brand/20 bg-brand-soft">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -103,7 +138,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
-      {hasAccess && (course.modality !== "in_person" || lessons.length > 0) && (
+      {hasAccess && ((course.modality !== "in_person" && course.modality !== "membership") || lessons.length > 0) && (
         <section className="space-y-4">
           <h2 className="h2">Clases grabadas</h2>
           {lessons.length === 0 && <p className="card text-sm text-black/60">Aún no hay grabaciones publicadas.</p>}

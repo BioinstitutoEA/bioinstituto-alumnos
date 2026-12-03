@@ -38,6 +38,7 @@ En *Admin → Cursos y eventos → + Crear* eliges el **tipo**:
 | **En línea · en vivo** | Entra a la academia: enlace permanente de Zoom, grabaciones y materiales. |
 | **En línea · grabado** | Entra a la academia: grabaciones y materiales. |
 | **Presencial** | Recibe por correo su **folio**, el lugar, la dirección, el mapa y las indicaciones. Todo queda también en su cuenta. La dirección exacta solo la ven quienes pagaron. |
+| **Membresía** | Acceso mientras siga pagando (mensual con cobro automático, o pago anual = 12 meses). Nunca se vuelve "de por vida". |
 
 Cada uno tiene precio completo (o boleto) y/o mensualidad, moneda, fechas, ciudad, **cupo** (al llenarse se cierra la venta) y la casilla **A la venta**. La página pública es **alumnos.bioinstitutoerikarias.com/inscripcion**, con filtros *En línea* / *Presencial*.
 
@@ -69,6 +70,30 @@ Hay tres entradas y todas terminan igual: se crea la cuenta (con correo de invit
   Para pasarlo a Wix: **Contactos → Importar → archivo CSV** y relaciona las columnas.
 - En cada curso o evento: *Descargar lista* (con folio, forma de pago y estado).
 
+## Membresías
+
+Puedes crear todas las membresías que quieras (*Admin → Cursos y eventos → + Crear → Tipo: Membresía*). Cada una incluye lo que tú elijas:
+
+- **Videos exclusivos:** se agregan como clases en la misma membresía (YouTube no listado).
+- **Cursos completos:** marca en *“Solo si es membresía: qué incluye”* los cursos grabados o en vivo que da.
+- **Chat con el clon de Erik:** casilla *“Incluye el clon de Erik”*.
+
+Precio **mensual** (cobro automático; el miembro puede cancelar la renovación desde *Mi cuenta* y conserva el acceso hasta el fin del mes pagado) y/o **anual** (campo *“Precio completo / boleto / anual”*: un pago = 12 meses, sin renovación automática). Si deja de pagar, pierde el acceso a todo lo incluido, sin días de gracia.
+
+Ejemplo: *Membresía Clon* (solo chat) · *Membresía Alumno* (chat + 2 cursos grabados) · *Membresía Total* (chat + todos los cursos + videos exclusivos).
+
+## Clon de Erik (chat con IA)
+
+Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y situaciones, y responde con su enfoque, en primera persona. Funciona con **Claude** (Anthropic, modelo Claude Opus 5.5).
+
+- **Página pública:** `alumnos.bioinstitutoerikarias.com/consulta` → la persona escribe nombre y correo, recibe un enlace y entra (se crea su cuenta sola).
+- **Gratis:** **1 consulta** por persona (por correo), de hasta N mensajes (tú eliges, por defecto 6). Lo garantiza la base de datos.
+- **Ilimitado:** con cualquier membresía o curso vigente que tenga marcada la casilla *“Incluye el clon de Erik”* (con un tope diario anti-abuso, por defecto 60 mensajes).
+- Al terminarse la consulta gratis, aparece el botón **“Obtener la membresía”** que lleva a la membresía que elijas.
+- **Admin → Clon de Erik:** abrir/cerrar al público, escribir la **personalidad** de Erik, subir su **material** (transcripciones de clases, preguntas frecuentes, artículos; texto o archivos .txt/.md/.srt), ver todas las consultas y el **costo aproximado** del mes.
+- **Seguridad incluida (no se puede quitar):** dice que es una IA y no Erik en persona; no da diagnósticos médicos; nunca sugiere dejar o cambiar un tratamiento; ante señales de urgencia manda al 911; ante crisis o ideas de hacerse daño da la Línea de la Vida (800 911 2000). Antes de la primera consulta, la persona acepta estas condiciones.
+- **Costo:** se paga a Anthropic por uso. Como referencia, una consulta típica de 6 mensajes cuesta centavos de dólar; crece con la cantidad de material que subas. Lo ves en *Admin → Clon de Erik*.
+
 ## Fases
 
 - [x] **Fase 1:**
@@ -81,6 +106,9 @@ Hay tres entradas y todas terminan igual: se crea la cuenta (con correo de invit
   - sincronización automática con Wix (Planes de precios) y Hotmart;
   - descargas CSV para Excel / Wix;
   - admin de pagos con estado de la sincronización y reprocesos.
+- [x] **Clon de Erik y membresías** (código listo; falta la llave de Anthropic y el material de Erik):
+  - chat con IA con 1 consulta gratis y consultas ilimitadas con membresía;
+  - membresías mensuales o anuales que incluyen videos, cursos y/o el chat.
 - [ ] Enviar alumnos a Wix Contactos automáticamente (sin descargar/importar).
 - [ ] Correos de aviso (pago fallido, acceso por vencer).
 - [ ] Pago incrustado en la página (sin pasar a la ventana del procesador).
@@ -185,6 +213,16 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 3. En *Admin → Cursos → (curso)* escribe el **ID de producto Hotmart** de ese curso.
 4. En productos de suscripción, configura en Hotmart el número de cobros igual al número de mensualidades del curso.
 
+#### Clon de Erik — Anthropic (Claude)
+
+1. Crea una cuenta en **console.anthropic.com** (es distinta de claude.ai) y agrega un método de pago en *Billing*. Recomendado: pon un **límite de gasto mensual** en *Limits*.
+2. *API Keys → Create Key* → copia la llave → en Netlify: `ANTHROPIC_API_KEY`. **No la pegues en ningún chat.**
+3. Vuelve a publicar el sitio (Netlify → *Deploys → Trigger deploy*).
+4. En *Admin → Clon de Erik*: escribe la personalidad, sube material, pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
+5. Correo del enlace de acceso: si ya configuraste Resend, sale con el diseño de Bioinstituto. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
+
+> Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
+
 ### 4. Dominio `alumnos.bioinstitutoerikarias.com`
 
 1. En Netlify: **Domain management → Add a domain → `alumnos.bioinstitutoerikarias.com`**.
@@ -214,6 +252,8 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 - **Clases:**
   1. Sube el video a YouTube como **No listado**.
   2. En *Admin → Cursos → (curso) → Agregar clases*, pega `Título | enlace`, una clase por línea.
+- **Clon de Erik:** *Admin → Clon de Erik*. Agrega material nuevo cuando grabes clases o respondas preguntas frecuentes; revisa de vez en cuando las consultas para afinar la personalidad.
+- **Nueva membresía:** *Admin → Cursos y eventos → + Crear → Tipo: Membresía*, marca lo que incluye, pon precio mensual y/o anual y **A la venta**.
 - **Zoom:** *Admin → Cursos → (curso) → Clase en vivo*. Si el enlace se filtra, cámbialo ahí y todos los alumnos con acceso ven el nuevo.
 
 ## Desarrollo local

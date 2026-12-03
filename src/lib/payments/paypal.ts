@@ -1,4 +1,5 @@
 import "server-only";
+import { fullLabel } from "./config";
 import { siteUrl } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Course } from "@/lib/types";
@@ -44,7 +45,8 @@ const link = (links: { rel: string; href: string }[] | undefined, ...rels: strin
 
 /** Crea (una vez) el producto y el plan mensual de PayPal para el curso; se regeneran si cambia el precio. */
 async function ensurePlan(course: Course, amount: number, currency: string) {
-  const key = `${amount.toFixed(2)}|${currency}|${course.installments_total}`;
+  const cycles = course.modality === "membership" ? 0 : course.installments_total; // 0 = sin fin
+  const key = `${amount.toFixed(2)}|${currency}|${cycles}`;
   if (course.paypal_plan_id && course.paypal_plan_key === key) return course.paypal_plan_id;
   const admin = createAdminClient();
 
@@ -67,7 +69,7 @@ async function ensurePlan(course: Course, amount: number, currency: string) {
           frequency: { interval_unit: "MONTH", interval_count: 1 },
           tenure_type: "REGULAR",
           sequence: 1,
-          total_cycles: course.installments_total, // se detiene sola al completar las mensualidades
+          total_cycles: cycles, // se detiene sola al completar las mensualidades (membresía: nunca)
           pricing_scheme: { fixed_price: { value: amount.toFixed(2), currency_code: currency } },
         },
       ],
@@ -100,7 +102,7 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
           {
             reference_id: c.id,
             custom_id: c.id,
-            description: `${course.title} — curso completo`.slice(0, 127),
+            description: `${course.title} — ${fullLabel(course)}`.slice(0, 127),
             amount: { currency_code: c.currency, value: amount.toFixed(2) },
           },
         ],

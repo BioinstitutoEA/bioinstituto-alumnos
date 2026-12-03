@@ -53,3 +53,58 @@ export async function signOut() {
   await supabase.auth.signOut();
   redirect("/login");
 }
+
+/**
+ * Entrada al clon de Erik: con solo su nombre y correo, la persona recibe un enlace para entrar
+ * (si no tenía cuenta, se crea). Así cada consulta gratuita queda ligada a un correo verificado.
+ */
+export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  if (String(fd.get("website") || "")) return { ok: "Listo. Revisa tu correo." }; // trampa para bots
+  const email = String(fd.get("email") || "").trim().toLowerCase();
+  const fullName = String(fd.get("full_name") || "").trim().slice(0, 120);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Escribe un correo válido." };
+  if (!fullName) return { error: "Escribe tu nombre." };
+  const next = "/clon";
+  const done = { ok: `Te enviamos un enlace a ${email}. Ábrelo desde este mismo dispositivo para entrar a tu consulta. Si no lo ves, revisa tu carpeta de spam.` };
+
+  const { emailConfigured, sendEmail, layout, esc } = await import("@/lib/email/send");
+  if (emailConfigured()) {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const admin = createAdminClient();
+    // Crea la cuenta si no existe y genera un enlace de un solo uso; el correo sale con el diseño de Bioinstituto.
+    const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email, options: { data: { full_name: fullName } } });
+    if (error || !data.properties?.hashed_token) {
+      console.error("generateLink", error);
+      return { error: "No pudimos enviar el enlace. Intenta de nuevo en unos minutos." };
+    }
+    const { data: prof } = await admin.from("profiles").select("full_name").eq("id", data.user.id).maybeSingle();
+    if (prof && !prof.full_name) await admin.from("profiles").update({ full_name: fullName }).eq("id", data.user.id);
+    const url = `${siteUrl()}/auth/confirm?token_hash=${encodeURIComponent(data.properties.hashed_token)}&type=magiclink&next=${encodeURIComponent(next)}`;
+    const sent = await sendEmail(
+      email,
+      "Tu acceso a la consulta con el clon de Erik",
+      layout(
+        `Hola, ${fullName.split(" ")[0]}`,
+        `<p>Da clic en el botón para entrar a tu consulta con el clon de Erik Arias.</p>
+<p style="margin:24px 0"><a href="${esc(url)}" style="background:#0e5e6f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Entrar a mi consulta</a></p>
+<p style="font-size:13px;color:#6b7a7e">El enlace funciona una sola vez y vence en una hora. Si tú no lo pediste, ignora este correo.</p>`,
+      ),
+    ).catch((e) => {
+      console.error("sendEmail clon", e);
+      return null;
+    });
+    return sent ? done : { error: "No pudimos enviar el correo. Intenta de nuevo en unos minutos." };
+  }
+
+  // Sin Resend: Supabase envía su correo estándar de "Magic Link".
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, data: { full_name: fullName }, emailRedirectTo: `${siteUrl()}/auth/confirm?next=${next}` },
+  });
+  if (error) {
+    console.error("signInWithOtp", error);
+    return { error: "No pudimos enviar el enlace. Intenta de nuevo en unos minutos." };
+  }
+  return done;
+}

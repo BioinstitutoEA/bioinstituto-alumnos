@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/recuperar", "/auth", "/api/webhooks", "/api/pay", "/inscripcion", "/legal"];
+const PUBLIC_PATHS = ["/login", "/recuperar", "/auth", "/api/webhooks", "/api/pay", "/inscripcion", "/legal", "/consulta"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -32,8 +32,9 @@ export async function updateSession(request: NextRequest) {
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = path !== "/" ? `?next=${encodeURIComponent(path)}` : "";
+    // Quien llega al clon sin sesión va a la página donde se registra con su correo.
+    url.pathname = path === "/clon" || path.startsWith("/clon/") ? "/consulta" : "/login";
+    url.search = path !== "/" && url.pathname === "/login" ? `?next=${encodeURIComponent(path)}` : "";
     return NextResponse.redirect(url);
   }
 

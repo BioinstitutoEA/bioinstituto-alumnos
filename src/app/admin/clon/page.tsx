@@ -1,0 +1,232 @@
+import Link from "next/link";
+import { ActionForm } from "@/components/ActionForm";
+import { Badge } from "@/components/Badge";
+import { requireAdmin } from "@/lib/auth";
+import { claudeConfigured, CLONE_EFFORT, CLONE_MODEL, estimateCostUsd } from "@/lib/clone/claude";
+import { fmtDate } from "@/lib/format";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { CloneConversation, CloneDocument, CloneSettings, Course } from "@/lib/types";
+import { addCloneDocument, saveCloneSettings, toggleCloneDocument } from "./actions";
+
+export const metadata = { title: "Clon de Erik" };
+export const dynamic = "force-dynamic";
+
+type Usage = {
+  conversations: number;
+  people: number;
+  user_messages: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+};
+
+const tokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} M` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
+
+export default async function AdminClonePage() {
+  await requireAdmin();
+  const admin = createAdminClient();
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+
+  const [{ data: s }, { data: docs }, { data: courses }, { data: convs }, { data: usageRows }, { data: memberRows }] = await Promise.all([
+    admin.from("clone_settings").select("*").eq("id", 1).single<CloneSettings>(),
+    admin.from("clone_documents").select("*").order("position").order("created_at"),
+    admin.from("courses").select("id, title, modality, includes_clone").order("title"),
+    admin
+      .from("clone_conversations")
+      .select("*, profile:profiles(full_name, email), clone_messages(count)")
+      .order("updated_at", { ascending: false })
+      .limit(40),
+    admin.rpc("clone_usage", { p_since: monthStart.toISOString() }),
+    admin.from("enrollments").select("user_id, enrollment_active, course:courses!inner(includes_clone)").eq("course.includes_clone", true),
+  ]);
+  const settings = s!;
+  const documents = (docs ?? []) as CloneDocument[];
+  const allCourses = (courses ?? []) as Pick<Course, "id" | "title" | "modality" | "includes_clone">[];
+  const conversations = (convs ?? []) as (CloneConversation & {
+    profile: { full_name: string; email: string } | null;
+    clone_messages: { count: number }[];
+  })[];
+  const usage = ((usageRows as Usage[] | null) ?? [])[0];
+  const members = new Set((memberRows ?? []).filter((r) => (r as { enrollment_active: boolean }).enrollment_active).map((r) => r.user_id)).size;
+  const knowledgeChars = documents.filter((d) => d.enabled).reduce((n, d) => n + d.content.length, 0) + settings.persona.length;
+  const knowledgeTokens = Math.round(knowledgeChars / 3.5);
+  const cloneCourses = allCourses.filter((c) => c.includes_clone);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="h1">Clon de Erik</h1>
+          <p className="text-sm text-black/60">
+            Chat con IA que responde como Erik. 1 consulta gratis por persona; consultas ilimitadas con la membresía.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <a href="/consulta" target="_blank" className="btn-secondary">Página pública ↗</a>
+          <Link href="/clon" className="btn-primary">Probar el clon</Link>
+        </div>
+      </div>
+
+      {!claudeConfigured() && (
+        <div className="card border-amber-200 bg-amber-50 text-sm text-amber-900">
+          Falta la llave de Anthropic: agrega la variable <code>ANTHROPIC_API_KEY</code> en Netlify (Site configuration → Environment variables) y
+          vuelve a publicar el sitio. Sin ella el clon no puede responder.
+        </div>
+      )}
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Stat label="Estado" value={settings.enabled ? "Abierto al público" : "Cerrado (solo tú)"} tone={settings.enabled ? "ok" : "warn"} />
+        <Stat label="Miembros vigentes" value={String(members)} />
+        <Stat label="Consultas este mes" value={String(usage?.conversations ?? 0)} hint={`${usage?.people ?? 0} personas`} />
+        <Stat label="Mensajes este mes" value={String(usage?.user_messages ?? 0)} />
+        <Stat
+          label="Costo IA este mes (aprox.)"
+          value={`US$ ${usage ? estimateCostUsd(usage).toFixed(2) : "0.00"}`}
+          hint={usage ? `${tokens(Number(usage.input_tokens) + Number(usage.cache_read_tokens) + Number(usage.cache_write_tokens))} entrada · ${tokens(Number(usage.output_tokens))} salida` : undefined}
+        />
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card space-y-4">
+          <h2 className="h2">Configuración</h2>
+          <ActionForm action={saveCloneSettings} className="space-y-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="enabled" defaultChecked={settings.enabled} />
+              <strong>Abierto al público</strong> (si no, solo tú puedes probarlo)
+            </label>
+            <div>
+              <label className="label">Personalidad de Erik</label>
+              <textarea
+                name="persona"
+                rows={10}
+                defaultValue={settings.persona}
+                className="input"
+                placeholder={"Cómo habla Erik, qué preguntas hace, frases que usa, cómo explica la biodescodificación, qué recomienda y qué no…\nEj.: \"Hablo de tú, con calidez. Siempre pregunto qué estaba pasando en la vida de la persona cuando empezó el síntoma…\""}
+              />
+              <p className="mt-1 text-xs text-black/50">
+                Escríbelo en primera persona, como si le explicaras a alguien cómo das tus consultas. Las reglas de seguridad (no diagnosticar,
+                urgencias, crisis) ya vienen incluidas y no se pueden quitar.
+              </p>
+            </div>
+            <div>
+              <label className="label">Mensaje de bienvenida</label>
+              <textarea name="welcome" rows={2} defaultValue={settings.welcome} className="input" placeholder="Hola, soy el clon de Erik. Cuéntame qué estás viviendo…" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="label">Mensajes en la consulta gratis</label>
+                <input type="number" name="free_messages" min={1} max={50} defaultValue={settings.free_messages} className="input" />
+              </div>
+              <div>
+                <label className="label">Tope diario por miembro</label>
+                <input type="number" name="member_daily_messages" min={1} max={1000} defaultValue={settings.member_daily_messages} className="input" />
+              </div>
+              <div>
+                <label className="label">Máx. mensajes por consulta</label>
+                <input type="number" name="conversation_max_messages" min={4} max={200} defaultValue={settings.conversation_max_messages} className="input" />
+              </div>
+            </div>
+            <div>
+              <label className="label">Membresía que se ofrece al terminar la consulta gratis</label>
+              <select name="membership_course_id" defaultValue={settings.membership_course_id ?? ""} className="input">
+                <option value="">— Ninguna (se pide escribir al equipo) —</option>
+                {allCourses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                    {c.modality === "membership" ? " (membresía)" : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-black/50">
+                Dan acceso ilimitado al clon:{" "}
+                {cloneCourses.length ? cloneCourses.map((c) => c.title).join(", ") : <strong>ningún curso todavía</strong>}. Se marca en Cursos y eventos →
+                “Incluye el clon de Erik”.
+              </p>
+            </div>
+            <p className="text-xs text-black/50">Modelo: {CLONE_MODEL} · razonamiento: {CLONE_EFFORT}</p>
+            <button className="btn-primary">Guardar</button>
+          </ActionForm>
+        </section>
+
+        <section className="card space-y-4">
+          <div>
+            <h2 className="h2">Conocimiento de Erik</h2>
+            <p className="text-sm text-black/60">
+              Todo lo que el clon sabe sale de aquí: transcripciones de clases, preguntas frecuentes, artículos, casos explicados. Entre más y mejor
+              material, más se parece a ti.
+            </p>
+            <p className="mt-1 text-xs text-black/50">
+              Tamaño actual: ~{tokens(knowledgeTokens)} tokens (máximo recomendado ~500 mil). Cada mensaje “lee” todo el material; gracias al caché, las
+              lecturas repetidas cuestan ~95% menos.
+            </p>
+          </div>
+          <ul className="divide-y divide-black/5">
+            {documents.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <Link href={`/admin/clon/documentos/${d.id}`} className="link font-medium">{d.title}</Link>
+                  <div className="text-xs text-black/50">~{tokens(Math.round(d.content.length / 3.5))} tokens · {fmtDate(d.updated_at)}</div>
+                </div>
+                <form action={toggleCloneDocument.bind(null, d.id, !d.enabled)}>
+                  <button className="text-xs">
+                    <Badge tone={d.enabled ? "ok" : "muted"}>{d.enabled ? "Activo" : "Apagado"}</Badge>
+                  </button>
+                </form>
+              </li>
+            ))}
+            {documents.length === 0 && <li className="py-2 text-sm text-black/50">Aún no hay material. Agrega el primero abajo.</li>}
+          </ul>
+          <ActionForm action={addCloneDocument} className="space-y-3 rounded-lg border border-black/10 p-3" resetOnSuccess>
+            <p className="text-sm font-medium">Agregar material</p>
+            <input name="title" className="input" placeholder="Título (p. ej. “Clase 3: conflictos de piel”)" />
+            <textarea name="content" rows={5} className="input" placeholder="Pega aquí el texto…" />
+            <div>
+              <label className="label">…o sube un archivo de texto (.txt, .md, subtítulos .srt / .vtt)</label>
+              <input type="file" name="file" accept=".txt,.md,.markdown,.srt,.vtt,text/plain" className="text-sm" />
+            </div>
+            <button className="btn-primary">Agregar</button>
+          </ActionForm>
+        </section>
+      </div>
+
+      <section className="card">
+        <h2 className="h2 mb-3">Consultas recientes</h2>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr><th>Persona</th><th>Consulta</th><th>Mensajes</th><th>Tipo</th><th>Última actividad</th></tr>
+            </thead>
+            <tbody>
+              {conversations.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    {c.profile?.full_name || "—"}
+                    <div className="text-xs text-black/50">{c.profile?.email}</div>
+                  </td>
+                  <td><Link href={`/admin/clon/conversaciones/${c.id}`} className="link">{c.title}</Link></td>
+                  <td>{c.clone_messages?.[0]?.count ?? 0}</td>
+                  <td>{c.is_free ? <Badge tone="warn">Gratis</Badge> : <Badge tone="ok">Miembro</Badge>}</td>
+                  <td>{fmtDate(c.updated_at, true)}</td>
+                </tr>
+              ))}
+              {conversations.length === 0 && <tr><td colSpan={5} className="text-black/50">Todavía no hay consultas.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "ok" | "warn" }) {
+  return (
+    <div className={`card ${tone === "ok" ? "border-emerald-200" : tone === "warn" ? "border-amber-200" : ""}`}>
+      <div className="text-xs font-medium tracking-wide text-black/50 uppercase">{label}</div>
+      <div className="mt-1 text-xl font-semibold">{value}</div>
+      {hint && <div className="text-xs text-black/50">{hint}</div>}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import "server-only";
+import { fullLabel } from "./config";
 import Stripe from "stripe";
 import { siteUrl } from "@/lib/auth";
 import type { Course } from "@/lib/types";
@@ -29,7 +30,7 @@ export async function createStripeCheckout(c: CheckoutRow, course: Course) {
         price_data: {
           currency: c.currency.toLowerCase(),
           unit_amount: Math.round(Number(c.amount) * 100),
-          product_data: { name: `${course.title} — ${monthly ? "mensualidad" : "curso completo"}` },
+          product_data: { name: `${course.title} — ${monthly ? "mensualidad" : fullLabel(course)}` },
           ...(monthly ? { recurring: { interval: "month" as const } } : {}),
         },
       },

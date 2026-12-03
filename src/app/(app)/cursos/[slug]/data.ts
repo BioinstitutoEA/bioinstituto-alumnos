@@ -17,10 +17,17 @@ export const loadCourse = cache(async (slug: string) => {
     .eq("course_id", course.id)
     .eq("user_id", profile.id)
     .maybeSingle<Enrollment>();
-  if (!enrollment && !isAdmin) notFound();
 
-  const hasAccess = isAdmin || !!enrollment?.enrollment_active;
-  if (!hasAccess) return { supabase, profile, course, enrollment, hasAccess, lessons: [], live: null, venue: null, done: new Set<string>() };
+  // Sin inscripción propia, puede tener el curso incluido en una membresía vigente.
+  let viaMembership = false;
+  if (!isAdmin && !enrollment?.enrollment_active) {
+    const { data } = await supabase.rpc("has_course_access", { p_course: course.id });
+    viaMembership = data === true;
+  }
+  if (!enrollment && !isAdmin && !viaMembership) notFound();
+
+  const hasAccess = isAdmin || !!enrollment?.enrollment_active || viaMembership;
+  if (!hasAccess) return { supabase, profile, course, enrollment, hasAccess, viaMembership, lessons: [], live: null, venue: null, done: new Set<string>() };
 
   const [{ data: lessons }, { data: live }, { data: venue }, { data: progress }] = await Promise.all([
     supabase.from("lessons").select("*").eq("course_id", course.id).eq("published", true).order("position").order("created_at"),
@@ -35,6 +42,7 @@ export const loadCourse = cache(async (slug: string) => {
     course,
     enrollment,
     hasAccess,
+    viaMembership,
     lessons: (lessons ?? []) as Lesson[],
     live: live ?? null,
     venue: venue ?? null,

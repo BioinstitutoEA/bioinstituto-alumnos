@@ -39,3 +39,33 @@ export async function openCardPortal(enrollmentId: string) {
   if (!e || e.subscription_provider !== "stripe" || !e.subscription_id) redirect("/cuenta");
   redirect(await stripePortalUrl(e.subscription_id, "/cuenta"));
 }
+
+/** El miembro cancela la renovación automática de su membresía; conserva el acceso hasta el fin del mes pagado. */
+export async function cancelMyMembership(enrollmentId: string) {
+  const { user } = await requireUser();
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { cancelSubscription } = await import("@/lib/payments/subscriptions");
+  const admin = createAdminClient();
+  const { data: e } = await admin
+    .from("enrollments")
+    .select("id, notes, subscription_provider, subscription_id, course:courses!inner(modality)")
+    .eq("id", enrollmentId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const course = e?.course as unknown as { modality: string } | undefined;
+  if (!e || course?.modality !== "membership" || !e.subscription_id || !e.subscription_provider) redirect("/cuenta");
+  if (!["stripe", "mercadopago", "paypal"].includes(e.subscription_provider)) redirect("/cuenta?cancelar=externo");
+  try {
+    await cancelSubscription(e.subscription_provider, e.subscription_id);
+  } catch (err) {
+    console.error("cancelMyMembership", err);
+    redirect("/cuenta?cancelar=error");
+  }
+  const note = `[${new Date().toISOString().slice(0, 10)}] El alumno canceló la renovación de su membresía.`;
+  await admin
+    .from("enrollments")
+    .update({ subscription_provider: null, subscription_id: null, notes: [e.notes, note].filter(Boolean).join(" ") })
+    .eq("id", e.id);
+  revalidatePath("/cuenta");
+  redirect("/cuenta?cancelar=ok");
+}

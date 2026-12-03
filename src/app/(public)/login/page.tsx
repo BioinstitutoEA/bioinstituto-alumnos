@@ -25,6 +25,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <p className="mt-4 text-center text-sm">
         <Link href="/recuperar" className="link">Olvidé mi contraseña / Activar mi cuenta</Link>
       </p>
+      <p className="mt-2 text-center text-sm">
+        <Link href="/consulta" className="link">¿Vienes a la consulta con el clon de Erik? Entra con tu correo</Link>
+      </p>
     </>
   );
 }

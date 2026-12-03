@@ -21,12 +21,14 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
   const { data: course } = await supabase.from("courses").select("*").eq("id", id).maybeSingle<Course>();
   if (!course) notFound();
 
-  const [{ data: live }, { data: venue }, { data: lessonsData }, { data: enr }, wixPlans] = await Promise.all([
+  const [{ data: live }, { data: venue }, { data: lessonsData }, { data: enr }, wixPlans, { data: all }, { data: items }] = await Promise.all([
     supabase.from("course_live").select("*").eq("course_id", id).maybeSingle<CourseLive>(),
     supabase.from("course_venue").select("*").eq("course_id", id).maybeSingle<CourseVenue>(),
     supabase.from("lessons").select("*").eq("course_id", id).order("position").order("created_at"),
     supabase.from("enrollments").select("*, enrollment_active, profile:profiles(id, full_name, email, phone)").eq("course_id", id),
     loadWixPlansSafe(),
+    supabase.from("courses").select("id, title, modality").order("title"),
+    supabase.from("membership_items").select("course_id").eq("membership_id", id),
   ]);
   const lessons = (lessonsData ?? []) as Lesson[];
   const enrollments = ((enr ?? []) as Enr[]).sort((a, b) => (a.profile.full_name || "").localeCompare(b.profile.full_name || ""));
@@ -47,7 +49,12 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
           <details className="card">
             <summary className="h2">Datos del curso</summary>
             <ActionForm action={updateCourse.bind(null, id)} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <CourseFields course={course} wixPlans={wixPlans} />
+              <CourseFields
+                course={course}
+                wixPlans={wixPlans}
+                allCourses={(all ?? []) as Pick<Course, "id" | "title" | "modality">[]}
+                includedIds={(items ?? []).map((i) => i.course_id as string)}
+              />
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <input type="checkbox" name="published" defaultChecked={course.published} /> Publicado (visible para alumnos inscritos)
               </label>

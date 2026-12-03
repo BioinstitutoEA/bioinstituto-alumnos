@@ -37,4 +37,5 @@ export const MODALITY_LABEL = {
   live: "En línea · en vivo",
   recorded: "En línea · grabado",
   in_person: "Presencial",
+  membership: "Membresía",
 } as const;

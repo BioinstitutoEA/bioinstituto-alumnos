@@ -26,9 +26,9 @@ export default async function CoursesPage() {
       <h1 className="h1">Cursos y eventos</h1>
 
       <details className="card">
-        <summary className="h2 text-brand">+ Crear curso o evento</summary>
+        <summary className="h2 text-brand">+ Crear curso, evento o membresía</summary>
         <ActionForm action={createCourse} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <CourseFields wixPlans={wixPlans} />
+          <CourseFields wixPlans={wixPlans} allCourses={rows} />
           <div className="sm:col-span-2">
             <button className="btn-primary">Crear curso</button>
           </div>

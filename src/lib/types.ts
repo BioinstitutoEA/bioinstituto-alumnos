@@ -1,5 +1,5 @@
 export type Role = "student" | "admin";
-export type Modality = "live" | "recorded" | "in_person";
+export type Modality = "live" | "recorded" | "in_person" | "membership";
 export type Plan = "monthly" | "full" | "scholarship" | "courtesy";
 export type EnrollmentStatus = "active" | "revoked";
 
@@ -11,6 +11,7 @@ export interface Profile {
   role: Role;
   created_at: string;
   last_seen_at: string | null;
+  clone_terms_at: string | null;
 }
 
 export interface Course {
@@ -35,6 +36,7 @@ export interface Course {
   price_full: number | null;
   currency: string;
   enrollment_open: boolean;
+  includes_clone: boolean;
   paypal_product_id: string | null;
   paypal_plan_id: string | null;
   paypal_plan_key: string | null;
@@ -105,3 +107,49 @@ export interface Payment {
 }
 
 export type ActionResult = { ok?: string; error?: string } | null;
+
+// ---------- Clon de Erik ----------
+export interface CloneSettings {
+  id: number;
+  enabled: boolean;
+  persona: string;
+  welcome: string;
+  free_messages: number;
+  member_daily_messages: number;
+  conversation_max_messages: number;
+  membership_course_id: string | null;
+  updated_at: string;
+}
+
+export interface CloneDocument {
+  id: string;
+  title: string;
+  content: string;
+  enabled: boolean;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CloneConversation {
+  id: string;
+  user_id: string;
+  title: string;
+  is_free: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CloneMessage {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  role: "user" | "assistant";
+  content: string;
+  model: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  created_at: string;
+}

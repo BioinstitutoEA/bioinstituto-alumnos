@@ -2,7 +2,18 @@ import { toDateTimeInput } from "@/lib/format";
 import type { Course } from "@/lib/types";
 import type { WixPlan } from "@/lib/wix/api";
 
-export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: WixPlan[] | null }) {
+export function CourseFields({
+  course,
+  wixPlans,
+  allCourses = [],
+  includedIds = [],
+}: {
+  course?: Course;
+  wixPlans: WixPlan[] | null;
+  allCourses?: Pick<Course, "id" | "title" | "modality">[];
+  includedIds?: string[];
+}) {
+  const includable = allCourses.filter((c) => c.id !== course?.id && c.modality !== "membership" && c.modality !== "in_person");
   return (
     <>
       <div className="sm:col-span-2">
@@ -15,13 +26,17 @@ export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: 
           <option value="live">En línea · en vivo (Zoom + grabaciones)</option>
           <option value="recorded">En línea · solo grabado</option>
           <option value="in_person">Presencial</option>
+          <option value="membership">Membresía (cobro mensual sin fin)</option>
         </select>
-        <p className="mt-1 text-xs text-black/50">En línea: al pagar entra a la academia. Presencial: recibe por correo el lugar y las indicaciones.</p>
+        <p className="mt-1 text-xs text-black/50">
+          En línea: al pagar entra a la academia. Presencial: recibe por correo el lugar y las indicaciones. Membresía: vale mientras siga pagando
+          (nunca se vuelve de por vida).
+        </p>
       </div>
       <div>
         <label className="label">Número de mensualidades</label>
         <input type="number" min={1} name="installments_total" defaultValue={course?.installments_total ?? 1} className="input" />
-        <p className="mt-1 text-xs text-black/50">1 para eventos de un solo pago. Al pagarlas todas, el acceso queda de por vida.</p>
+        <p className="mt-1 text-xs text-black/50">1 para eventos de un solo pago. Al pagarlas todas, el acceso queda de por vida. (No aplica a membresías.)</p>
       </div>
       <div>
         <label className="label">Inicio (fecha y hora)</label>
@@ -51,7 +66,7 @@ export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: 
       <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2 sm:grid-cols-3">
         <legend className="px-1 text-xs text-black/60">Venta en esta plataforma</legend>
         <div>
-          <label className="label">Precio completo / boleto</label>
+          <label className="label">Precio completo / boleto / anual</label>
           <input type="number" step="0.01" min={0} name="price_full" defaultValue={course?.price_full ?? ""} className="input" placeholder="vacío = no se vende así" />
         </div>
         <div>
@@ -68,11 +83,41 @@ export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: 
           <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />
           A la venta (aparece en la página pública de inscripciones)
         </label>
+        <p className="text-xs text-black/50 sm:col-span-3">
+          En una membresía, el &quot;precio completo&quot; es un pago anual: da 12 meses de acceso (no de por vida).
+        </p>
         <div className="sm:col-span-3">
           <label className="label">Enlace externo para pagar o renovar (opcional)</label>
           <input name="renew_url" type="url" defaultValue={course?.renew_url ?? ""} className="input" placeholder="Solo si se vende en otro lado, p. ej. un plan de erikarias.com o Hotmart" />
           <p className="mt-1 text-xs text-black/50">Vacío = se usa la página de venta de esta plataforma.</p>
         </div>
+      </fieldset>
+      <label className="flex items-start gap-2 rounded-lg border border-brand/20 bg-brand-soft p-3 text-sm sm:col-span-2">
+        <input type="checkbox" name="includes_clone" defaultChecked={course?.includes_clone ?? false} className="mt-1" />
+        <span>
+          <strong>Incluye el clon de Erik</strong> — mientras su acceso esté vigente, puede consultar al clon sin límite.
+          <span className="block text-xs text-black/50">Márcalo en la membresía del clon y en los cursos que quieras que lo incluyan.</span>
+        </span>
+      </label>
+      <fieldset className="grid gap-2 rounded-lg border border-black/10 p-3 sm:col-span-2">
+        <legend className="px-1 text-xs text-black/60">Solo si es membresía: qué incluye</legend>
+        <p className="text-xs text-black/50">
+          Una membresía puede incluir: <strong>sus propios videos</strong> (se agregan como clases en esta misma página, después de guardar),{" "}
+          <strong>cursos completos</strong> (márcalos aquí) y <strong>el clon de Erik</strong> (casilla de arriba). Quien tenga la membresía
+          vigente entra a todo lo incluido; si deja de pagar, pierde el acceso.
+        </p>
+        {includable.length ? (
+          <div className="grid gap-1 sm:grid-cols-2">
+            {includable.map((c) => (
+              <label key={c.id} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="membership_items" value={c.id} defaultChecked={includedIds.includes(c.id)} className="mt-1" />
+                <span>{c.title}</span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-black/50">Aún no hay cursos en línea para incluir.</p>
+        )}
       </fieldset>
       <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2">
         <legend className="px-1 text-xs text-black/60">También se vende en erikarias.com (Wix · Planes de precios)</legend>

@@ -186,7 +186,8 @@ function courseFields(fd: FormData) {
     short_description: strOrNull(fd, "short_description"),
     description: strOrNull(fd, "description"),
     cover_url: strOrNull(fd, "cover_url"),
-    modality: (["recorded", "in_person"].includes(str(fd, "modality")) ? str(fd, "modality") : "live") as Modality,
+    modality: (["recorded", "in_person", "membership"].includes(str(fd, "modality")) ? str(fd, "modality") : "live") as Modality,
+    includes_clone: fd.get("includes_clone") === "on",
     installments_total: Math.max(1, Number(str(fd, "installments_total") || 1)),
     event_starts_at: localDateTimeInTz(str(fd, "event_starts_at")),
     event_ends_at: localDateTimeInTz(str(fd, "event_ends_at")),
@@ -204,6 +205,17 @@ function courseFields(fd: FormData) {
   };
 }
 
+/** Guarda qué cursos incluye una membresía (y vacía la lista si ya no es membresía). */
+async function syncMembershipItems(supabase: Awaited<ReturnType<typeof assertAdmin>>["supabase"], courseId: string, fd: FormData, isMembership: boolean) {
+  const ids = isMembership ? [...new Set(fd.getAll("membership_items").map(String))].filter((id) => id !== courseId) : [];
+  await supabase.from("membership_items").delete().eq("membership_id", courseId);
+  if (ids.length) {
+    const { error } = await supabase.from("membership_items").insert(ids.map((id) => ({ membership_id: courseId, course_id: id })));
+    if (error) return error.message;
+  }
+  return null;
+}
+
 export async function createCourse(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const { supabase } = await assertAdmin();
   const fields = courseFields(fd);
@@ -211,6 +223,7 @@ export async function createCourse(_: ActionResult, fd: FormData): Promise<Actio
   const slug = slugify(str(fd, "slug") || fields.title);
   const { data, error } = await supabase.from("courses").insert({ ...fields, slug }).select("id").single();
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  await syncMembershipItems(supabase, data.id, fd, fields.modality === "membership");
   redirect(`/admin/cursos/${data.id}`);
 }
 
@@ -223,6 +236,8 @@ export async function updateCourse(courseId: string, _: ActionResult, fd: FormDa
     .update({ ...fields, slug: slugify(str(fd, "slug") || fields.title), published: fd.get("published") === "on" })
     .eq("id", courseId);
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  const itemsError = await syncMembershipItems(supabase, courseId, fd, fields.modality === "membership");
+  if (itemsError) return { error: `Curso guardado, pero no se pudo guardar lo que incluye: ${itemsError}` };
   revalidatePath(`/admin/cursos/${courseId}`);
   return { ok: "Curso guardado." };
 }

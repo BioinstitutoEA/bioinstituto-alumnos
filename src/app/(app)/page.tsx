@@ -21,6 +21,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const rows = (data ?? []) as Row[];
 
   const activeIds = rows.filter((r) => r.enrollment_active).map((r) => r.course_id);
+
+  // Cursos incluidos en membresías vigentes (que no tenga ya por su cuenta).
+  const activeMemberships = rows.filter((r) => r.enrollment_active && r.course.modality === "membership");
+  const { data: items } = activeMemberships.length
+    ? await supabase
+        .from("membership_items")
+        .select("membership_id, course:courses(*)")
+        .in("membership_id", activeMemberships.map((r) => r.course_id))
+    : { data: null };
+  const ownActive = new Set(activeIds);
+  const seenIncluded = new Set<string>();
+  const included = ((items ?? []) as unknown as { membership_id: string; course: Course | null }[]).filter((i) => {
+    if (!i.course || ownActive.has(i.course.id) || seenIncluded.has(i.course.id)) return false;
+    seenIncluded.add(i.course.id);
+    return true;
+  });
+  const membershipTitle = new Map(activeMemberships.map((r) => [r.course_id, r.course.title]));
   const [{ data: lessons }, { data: progress }, { data: lives }] = await Promise.all([
     supabase.from("lessons").select("id, course_id").in("course_id", activeIds),
     supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
@@ -42,6 +59,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <h1 className="h1">Hola{firstName ? `, ${firstName}` : ""}</h1>
         <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto.</p>
       </div>
+
+      <Link href="/clon" className="card flex flex-wrap items-center justify-between gap-3 border-brand/20 bg-brand-soft hover:border-brand/40">
+        <div>
+          <div className="font-semibold text-brand">Consulta con el clon de Erik</div>
+          <p className="text-sm text-black/60">Pregúntale sobre tus síntomas y lo que estás viviendo. Inteligencia artificial con el enfoque de Erik.</p>
+        </div>
+        <span className="btn-primary">Abrir chat</span>
+      </Link>
 
       {rows.length === 0 && (
         <div className="card text-sm text-black/70">
@@ -93,6 +118,31 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           );
         })}
       </div>
+
+      {included.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="h2">Incluido en tu membresía</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {included.map(({ membership_id, course }) => (
+              <div key={course!.id} className="card flex flex-col gap-3 p-0">
+                <div
+                  className="h-28 rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
+                  style={course!.cover_url ? { backgroundImage: `url(${course!.cover_url})` } : undefined}
+                />
+                <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone="life">{membershipTitle.get(membership_id)}</Badge>
+                    <Badge>{MODALITY_LABEL[course!.modality]}</Badge>
+                  </div>
+                  <h3 className="h2">{course!.title}</h3>
+                  {course!.short_description && <p className="text-sm text-black/60">{course!.short_description}</p>}
+                  <Link href={`/cursos/${course!.slug}`} className="btn-primary mt-auto w-full">Entrar al curso</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

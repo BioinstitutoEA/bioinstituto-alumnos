@@ -41,6 +41,14 @@ export default async function EnrollPage({
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;
   const inPerson = course.modality === "in_person";
+  const membership = course.modality === "membership";
+  const [{ data: items }, { count: videoCount }] = membership
+    ? await Promise.all([
+        createAdminClient().from("membership_items").select("course:courses(title, modality)").eq("membership_id", course.id),
+        createAdminClient().from("lessons").select("id", { count: "exact", head: true }).eq("course_id", course.id).eq("published", true),
+      ])
+    : [{ data: null }, { count: 0 }];
+  const includedCourses = ((items ?? []) as unknown as { course: { title: string } | null }[]).map((i) => i.course?.title).filter(Boolean) as string[];
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_420px]">
@@ -53,7 +61,13 @@ export default async function EnrollPage({
         {course.short_description && <p className="text-lg text-black/70">{course.short_description}</p>}
         <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-black/60">
           <li>
-            {inPerson ? `Presencial${course.city ? ` en ${course.city}` : ""}` : course.modality === "live" ? "En línea: en vivo por Zoom + grabaciones" : "En línea: curso grabado"}
+            {inPerson
+              ? `Presencial${course.city ? ` en ${course.city}` : ""}`
+              : membership
+                ? "Membresía: se renueva cada mes, cancela cuando quieras"
+                : course.modality === "live"
+                  ? "En línea: en vivo por Zoom + grabaciones"
+                  : "En línea: curso grabado"}
           </li>
           {course.event_starts_at ? (
             <li>
@@ -67,9 +81,22 @@ export default async function EnrollPage({
             </>
           )}
           {left !== null && left > 0 && left <= 10 && <li className="font-medium text-amber-700">¡Quedan {left} lugares!</li>}
-          {course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
+          {!membership && course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
+          {course.includes_clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
         </ul>
         {course.description && <p className="whitespace-pre-line text-black/70">{course.description}</p>}
+        {membership && (includedCourses.length > 0 || (videoCount ?? 0) > 0 || course.includes_clone) && (
+          <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
+            <h2 className="mb-2 font-semibold text-brand">Tu membresía incluye</h2>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-black/70">
+              {course.includes_clone && <li>Consultas ilimitadas con el clon de Erik (inteligencia artificial)</li>}
+              {(videoCount ?? 0) > 0 && <li>{videoCount} videos exclusivos para miembros</li>}
+              {includedCourses.map((t) => (
+                <li key={t}>Curso: {t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {inPerson && (
           <p className="rounded-lg bg-brand-soft p-3 text-sm text-black/70">
             Al confirmar tu pago recibes por correo tu folio, la dirección exacta, el mapa y las indicaciones. También quedan en tu cuenta.
@@ -78,7 +105,7 @@ export default async function EnrollPage({
       </section>
 
       <aside className="card h-fit space-y-4 lg:sticky lg:top-4">
-        <h2 className="h2">{inPerson ? "Reserva tu lugar" : "Inscríbete"}</h2>
+        <h2 className="h2">{inPerson ? "Reserva tu lugar" : membership ? "Hazte miembro" : "Inscríbete"}</h2>
         {cancelado && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El pago no se completó. Puedes intentarlo de nuevo.</p>}
         {left === 0 ? (
           <p className="rounded-lg bg-red-50 p-3 text-sm text-red-900">Cupo lleno. Escríbenos si quieres estar en lista de espera.</p>
@@ -94,7 +121,9 @@ export default async function EnrollPage({
                   <span>
                     <span className="block font-medium">{money(course.price_monthly, course.currency)} al mes</span>
                     <span className="block text-xs text-black/60">
-                      Se cobra automáticamente cada mes{course.installments_total > 1 ? ` (${course.installments_total} pagos)` : ""}. Si un pago no se realiza, el acceso se suspende hasta pagar.
+                      {membership
+                        ? "Se cobra automáticamente cada mes. Puedes cancelar cuando quieras desde Mi cuenta y conservas el acceso hasta el fin del mes pagado."
+                        : `Se cobra automáticamente cada mes${course.installments_total > 1 ? ` (${course.installments_total} pagos)` : ""}. Si un pago no se realiza, el acceso se suspende hasta pagar.`}
                     </span>
                   </span>
                 </label>
@@ -103,9 +132,13 @@ export default async function EnrollPage({
                 <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-black/10 p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
                   <input type="radio" name="kind" value="full" defaultChecked={!course.price_monthly} className="mt-1" />
                   <span>
-                    <span className="block font-medium">{money(course.price_full, course.currency)} {inPerson ? "" : "pago único"}</span>
+                    <span className="block font-medium">{money(course.price_full, course.currency)} {inPerson ? "" : membership ? "por un año" : "pago único"}</span>
                     <span className="block text-xs text-black/60">
-                      {inPerson ? "Boleto de acceso al evento." : "Curso completo con acceso de por vida a las grabaciones."}
+                      {inPerson
+                        ? "Boleto de acceso al evento."
+                        : membership
+                          ? "Un solo pago por 12 meses de membresía. No se renueva solo."
+                          : "Curso completo con acceso de por vida a las grabaciones."}
                     </span>
                   </span>
                 </label>

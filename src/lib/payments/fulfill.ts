@@ -57,8 +57,13 @@ export type FulfillInput = {
  * Aplica un pago confirmado: cuenta + inscripción + acceso.
  * Es idempotente: si el mismo pago llega dos veces, la segunda no hace nada.
  */
-export async function fulfillPayment(input: FulfillInput) {
+export async function fulfillPayment(original: FulfillInput) {
   const admin = createAdminClient();
+  let input = original;
+  // Membresía pagada de una sola vez = 12 meses (no de por vida) y sin cobro automático.
+  const { data: courseRow } = await admin.from("courses").select("modality").eq("id", input.courseId).maybeSingle();
+  const annual = courseRow?.modality === "membership" && input.kind === "full";
+  if (annual) input = { ...input, kind: "monthly", months: 12, subscriptionId: null, periodEnd: null, accessUntil: null };
 
   const { data: dup } = await admin
     .from("payments")
@@ -101,7 +106,7 @@ export async function fulfillPayment(input: FulfillInput) {
     const isNewSub = input.kind === "monthly" && input.subscriptionId &&
       (!oldSub || oldSub.id !== input.subscriptionId || oldSub.provider !== input.provider);
     // Se reinscribió con otra suscripción, o pagó el curso completo: detener la anterior para no cobrar doble.
-    if (oldSub && (isNewSub || input.kind === "full")) {
+    if (oldSub && (isNewSub || input.kind === "full" || annual)) {
       await cancelSubscription(oldSub.provider, oldSub.id).catch((e) => console.error("cancelSubscription", e));
       patch.subscription_provider = null;
       patch.subscription_id = null;
@@ -118,8 +123,8 @@ export async function fulfillPayment(input: FulfillInput) {
 
   const paidAt = input.paidAt ?? new Date();
   const periodEnd =
-    input.kind !== "monthly"
-      ? null
+    input.kind !== "monthly" || annual
+      ? null // sin fecha del procesador: apply_payment suma los meses desde el fin del acceso actual
       : input.accessUntil ?? new Date((input.periodEnd ?? addMonths(paidAt, 1)).getTime() + subscriptionMarginMs());
 
   const { data: after, error: payErr } = await admin.rpc("apply_payment", {
@@ -150,7 +155,7 @@ export async function fulfillPayment(input: FulfillInput) {
   }
 
   // Confirmación por correo en la compra inicial o al pagar completo (no en cada renovación mensual).
-  if (!input.silent && (!found || input.kind === "full")) {
+  if (!input.silent && (!found || original.kind === "full")) {
     const { sendPurchaseEmail } = await import("@/lib/email/purchase");
     await sendPurchaseEmail(final.id).catch((e) => console.error("sendPurchaseEmail", e));
   }

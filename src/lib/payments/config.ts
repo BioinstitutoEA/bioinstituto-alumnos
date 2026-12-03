@@ -41,3 +41,8 @@ export function addMonths(date: Date, months: number) {
   if (d.getUTCDate() < day) d.setUTCDate(0); // 31 ene + 1 mes = 28/29 feb
   return d;
 }
+
+/** Cómo se llama el pago único según el tipo: curso completo, boleto o pago anual (membresía). */
+export function fullLabel(course: { modality: string }) {
+  return course.modality === "membership" ? "pago anual" : course.modality === "in_person" ? "boleto" : "curso completo";
+}
