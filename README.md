@@ -129,6 +129,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
    - región: la más cercana a tus alumnos (p. ej. *East US*);
    - guarda la contraseña de la base de datos.
 2. **SQL Editor → New query:** pega todo el contenido de `supabase/migrations/0001_init.sql` y pulsa **Run**.
+   Luego, en otra consulta nueva, pega `supabase/migrations/0002_grants.sql` y pulsa **Run**. Da los permisos sobre las tablas, que los proyectos nuevos de Supabase ya no ponen solos.
 3. **Authentication → Sign In / Providers:**
    - desactiva **"Allow new users to sign up"** (solo tú das de alta alumnos);
    - deja *Email* activado.

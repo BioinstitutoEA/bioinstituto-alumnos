@@ -15,7 +15,9 @@ export const getSession = cache(async () => {
 
 export async function requireUser() {
   const s = await getSession();
-  if (!s.user || !s.profile) redirect("/login");
+  if (!s.user) redirect("/login");
+  // Con sesión pero sin perfil legible: mandar a /login causaría un ciclo (el middleware regresa a "/").
+  if (!s.profile) redirect("/auth/sin-perfil");
   return { supabase: s.supabase, user: s.user, profile: s.profile };
 }
 
