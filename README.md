@@ -86,6 +86,8 @@ Ejemplo: *Membresía Clon* (solo chat) · *Membresía Alumno* (chat + 2 cursos g
 
 Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y situaciones, y responde con su enfoque, en primera persona. Funciona con **Claude** (Anthropic, modelo Claude Opus 5.5).
 
+> **Estado actual: preparado pero oculto.** Mientras no esté la llave de IA y no lo marques como *Abierto al público*, ningún alumno ve enlaces al clon y `/consulta` muestra “Muy pronto”.
+
 - **Página pública:** `alumnos.bioinstitutoerikarias.com/consulta` → la persona escribe nombre y correo, recibe un enlace y entra (se crea su cuenta sola).
 - **Gratis:** **1 consulta** por persona (por correo), de hasta N mensajes (tú eliges, por defecto 6). Lo garantiza la base de datos.
 - **Ilimitado:** con cualquier membresía o curso vigente que tenga marcada la casilla *“Incluye el clon de Erik”* (con un tope diario anti-abuso, por defecto 60 mensajes).
