@@ -217,6 +217,7 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 1. Crea una cuenta en **console.anthropic.com** (es distinta de claude.ai) y agrega un método de pago en *Billing*. Recomendado: pon un **límite de gasto mensual** en *Limits*.
 2. *API Keys → Create Key* → copia la llave → en Netlify: `ANTHROPIC_API_KEY`. **No la pegues en ningún chat.**
 3. Vuelve a publicar el sitio (Netlify → *Deploys → Trigger deploy*).
+   Nota: Netlify puede poner por su cuenta `ANTHROPIC_API_KEY` (su *AI Gateway*, cobrado en créditos de Netlify). Si usas tu propia llave, la tuya tiene prioridad. Mientras el clon esté cerrado al público, nadie más que el admin lo ve.
 4. En *Admin → Clon de Erik*: escribe la personalidad, sube material, pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
 5. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
 

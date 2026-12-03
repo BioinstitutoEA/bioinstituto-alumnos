@@ -82,5 +82,11 @@ export async function membershipHref(settings: CloneSettings) {
 export async function cloneOpen() {
   const { claudeConfigured } = await import("./claude");
   if (!claudeConfigured()) return false;
-  return (await getCloneSettings()).enabled;
+  try {
+    return Boolean((await getCloneSettings())?.enabled);
+  } catch (e) {
+    // Si la base de datos no responde, las páginas públicas siguen funcionando y el clon simplemente no se muestra.
+    console.error("cloneOpen:", e);
+    return false;
+  }
 }
