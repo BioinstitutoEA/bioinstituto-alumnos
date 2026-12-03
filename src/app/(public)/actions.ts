@@ -20,7 +20,10 @@ export async function signIn(_: ActionResult, fd: FormData): Promise<ActionResul
   if (error) {
     if (error.message.toLowerCase().includes("email not confirmed"))
       return { error: "Aún no activas tu cuenta. Revisa el correo de invitación o usa “Olvidé mi contraseña”." };
-    return { error: "Correo o contraseña incorrectos." };
+    if (error.code === "invalid_credentials" || error.status === 400) return { error: "Correo o contraseña incorrectos." };
+    // No es la contraseña: la plataforma no pudo hablar con Supabase (dirección o llave mal puestas en Netlify, o Supabase caído).
+    console.error("signIn:", error.status, error.code, error.message);
+    return { error: `No pudimos conectar con el sistema de cuentas (código ${error.status ?? error.code ?? "red"}). Intenta en un momento.` };
   }
   redirect(safeNext(fd.get("next")));
 }
@@ -29,9 +32,15 @@ export async function requestPasswordReset(_: ActionResult, fd: FormData): Promi
   const email = String(fd.get("email") || "").trim().toLowerCase();
   if (!email) return { error: "Escribe tu correo." };
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${siteUrl()}/auth/confirm?next=/nueva-contrasena`,
   });
+  if (error) {
+    console.error("requestPasswordReset:", error.status, error.code, error.message);
+    if (error.status === 429) return { error: "Se pidieron demasiados correos seguidos. Espera unos minutos e intenta de nuevo." };
+    if (error.status !== 400 && error.status !== 404)
+      return { error: `No se pudo enviar el correo (código ${error.status ?? error.code ?? "red"}). Avísale al equipo.` };
+  }
   // Mismo mensaje exista o no la cuenta (no revelamos qué correos están registrados).
   return { ok: "Si el correo está registrado, te enviamos un enlace para crear una nueva contraseña." };
 }
