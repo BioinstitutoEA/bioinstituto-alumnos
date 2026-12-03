@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { assertAdmin, siteUrl } from "@/lib/auth";
 import { endOfDayInTz, localDateTimeInTz, slugify } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { ActionResult, Plan } from "@/lib/types";
+import type { ActionResult, Modality, Plan } from "@/lib/types";
 import { parseLessonLines, parseYouTubeId } from "@/lib/youtube";
 
 const PLANS: Plan[] = ["monthly", "full", "scholarship", "courtesy"];
@@ -186,10 +186,18 @@ function courseFields(fd: FormData) {
     short_description: strOrNull(fd, "short_description"),
     description: strOrNull(fd, "description"),
     cover_url: strOrNull(fd, "cover_url"),
-    modality: str(fd, "modality") === "recorded" ? "recorded" : "live",
+    modality: (["recorded", "in_person"].includes(str(fd, "modality")) ? str(fd, "modality") : "live") as Modality,
     installments_total: Math.max(1, Number(str(fd, "installments_total") || 1)),
-    starts_on: strOrNull(fd, "starts_on"),
-    ends_on: strOrNull(fd, "ends_on"),
+    event_starts_at: localDateTimeInTz(str(fd, "event_starts_at")),
+    event_ends_at: localDateTimeInTz(str(fd, "event_ends_at")),
+    starts_on: str(fd, "event_starts_at").slice(0, 10) || null,
+    ends_on: str(fd, "event_ends_at").slice(0, 10) || null,
+    city: strOrNull(fd, "city"),
+    capacity: Number(str(fd, "capacity")) > 0 ? Math.floor(Number(str(fd, "capacity"))) : null,
+    price_monthly: Number(str(fd, "price_monthly")) > 0 ? Number(str(fd, "price_monthly")) : null,
+    price_full: Number(str(fd, "price_full")) > 0 ? Number(str(fd, "price_full")) : null,
+    currency: str(fd, "currency") || "MXN",
+    enrollment_open: fd.get("enrollment_open") === "on",
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
     wix_plan_ids: wixPlanIds(fd),
@@ -217,6 +225,52 @@ export async function updateCourse(courseId: string, _: ActionResult, fd: FormDa
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
   revalidatePath(`/admin/cursos/${courseId}`);
   return { ok: "Curso guardado." };
+}
+
+/** Lugar e indicaciones del evento presencial (solo los ven quienes pagaron). */
+export async function updateVenue(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const { error } = await supabase.from("course_venue").upsert({
+    course_id: courseId,
+    venue_name: strOrNull(fd, "venue_name"),
+    address: strOrNull(fd, "address"),
+    maps_url: strOrNull(fd, "maps_url"),
+    instructions: strOrNull(fd, "instructions"),
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/cursos/${courseId}`);
+  if (fd.get("notify") === "on") return notifyEnrolled(courseId);
+  return { ok: "Datos del lugar guardados." };
+}
+
+/** Envía por correo la información del curso/evento a todos los inscritos con acceso vigente. */
+export async function notifyEnrolled(courseId: string): Promise<ActionResult> {
+  await assertAdmin();
+  const { emailConfigured } = await import("@/lib/email/send");
+  if (!emailConfigured()) return { error: "Falta configurar el envío de correos (RESEND_API_KEY y EMAIL_FROM en Netlify)." };
+  const { sendPurchaseEmail } = await import("@/lib/email/purchase");
+  const { data } = await createAdminClient().from("enrollments").select("id, enrollment_active").eq("course_id", courseId);
+  const targets = (data ?? []).filter((e) => e.enrollment_active);
+  let sent = 0;
+  const failed: string[] = [];
+  for (const e of targets) {
+    try {
+      await sendPurchaseEmail(e.id, { update: true });
+      sent++;
+    } catch (err) {
+      console.error("notifyEnrolled", err);
+      failed.push(e.id);
+    }
+  }
+  return failed.length ? { error: `Enviados ${sent}; fallaron ${failed.length}. Intenta de nuevo más tarde.` } : { ok: `Información enviada a ${sent} inscrito(s).` };
+}
+
+/** Reenvía la confirmación a un alumno (desde su ficha o la lista de asistentes). */
+export async function resendConfirmation(enrollmentId: string) {
+  await assertAdmin();
+  const { sendPurchaseEmail } = await import("@/lib/email/purchase");
+  await sendPurchaseEmail(enrollmentId, { update: true }).catch((e) => console.error("resendConfirmation", e));
 }
 
 export async function updateLive(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {

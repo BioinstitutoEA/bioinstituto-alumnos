@@ -1,7 +1,12 @@
-/** Orígenes de pago que se sincronizan solos con la academia. */
-export type AnyProvider = "wix" | "hotmart";
+/** Cobro dentro de la plataforma. */
+export type PayProvider = "stripe" | "mercadopago" | "paypal";
+/** Todos los orígenes que aplican pagos solos (cobro propio + Wix + Hotmart). */
+export type AnyProvider = PayProvider | "wix" | "hotmart";
 
 export const PROVIDER_LABEL: Record<string, string> = {
+  stripe: "Tarjeta / Apple Pay / Google Pay",
+  mercadopago: "Mercado Pago",
+  paypal: "PayPal",
   wix: "Wix (erikarias.com)",
   hotmart: "Hotmart",
   manual: "Manual",
@@ -9,9 +14,18 @@ export const PROVIDER_LABEL: Record<string, string> = {
   efectivo: "Efectivo",
 };
 
+/** Medios de pago con llaves configuradas en Netlify (los demás no se muestran). */
+export function enabledProviders(): PayProvider[] {
+  const list: PayProvider[] = [];
+  if (process.env.STRIPE_SECRET_KEY) list.push("stripe");
+  if (process.env.MP_ACCESS_TOKEN) list.push("mercadopago");
+  if (process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET) list.push("paypal");
+  return list;
+}
+
 /**
- * Margen técnico para cobros AUTOMÁTICOS: Wix y Hotmart cobran la renovación
- * unas horas después de que termina el periodo, y la academia se entera en la siguiente sincronización.
+ * Margen técnico para cobros AUTOMÁTICOS: el procesador cobra la renovación
+ * unas horas después de que termina el periodo (Stripe ~1 h; PayPal, Mercado Pago, Wix y Hotmart pueden tardar más).
  * Sin este margen el alumno quedaría bloqueado unas horas cada mes aunque su tarjeta funcione.
  * No aplica a pagos manuales. Pon 0 para no dar margen.
  */

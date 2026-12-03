@@ -31,7 +31,10 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="h1">Alumnos</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="h1">Alumnos</h1>
+          <a href="/admin/exportar" className="btn-secondary">Descargar todos (Excel / Wix)</a>
+        </div>
         <form className="flex gap-2">
           <input name="q" defaultValue={q} placeholder="Buscar por nombre, correo o teléfono" className="input w-72" />
           <button className="btn-secondary">Buscar</button>

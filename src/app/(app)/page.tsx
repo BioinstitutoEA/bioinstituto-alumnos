@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { accessInfo, renewHref } from "@/lib/access";
+import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import type { Course, CourseLive, Enrollment } from "@/lib/types";
@@ -64,7 +64,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
                 <div className="flex flex-wrap gap-2">
                   <Badge tone={info.tone}>{info.label}</Badge>
-                  <Badge>{r.course.modality === "live" ? "En vivo" : "Grabado"}</Badge>
+                  <Badge>{MODALITY_LABEL[r.course.modality]}</Badge>
                 </div>
                 <h2 className="h2">{r.course.title}</h2>
                 {r.course.short_description && <p className="text-sm text-black/60">{r.course.short_description}</p>}

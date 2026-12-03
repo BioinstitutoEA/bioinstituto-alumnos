@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo, renewHref } from "@/lib/access";
 import { fmtDate } from "@/lib/format";
+import { ticketCode } from "@/lib/email/purchase";
+import { openCardPortal } from "../../actions";
 import { groupByModule, loadCourse } from "./data";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -12,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { course, enrollment, hasAccess, lessons, live, done } = await loadCourse(slug);
+  const { course, enrollment, hasAccess, lessons, live, venue, done } = await loadCourse(slug);
   const info = enrollment ? accessInfo(enrollment) : null;
 
   return (
@@ -38,8 +40,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           </p>
           {enrollment?.status === "active" && (
             <div className="mt-4 flex flex-wrap gap-2">
+              {enrollment.subscription_provider === "stripe" && (
+                <form action={openCardPortal.bind(null, enrollment.id)}>
+                  <button className="btn-primary">Actualizar tarjeta / pagar pendiente</button>
+                </form>
+              )}
               {renewHref(course) && (
-                <a href={renewHref(course)!} className="btn-primary">
+                <a href={renewHref(course)!} className={enrollment.subscription_provider === "stripe" ? "btn-secondary" : "btn-primary"}>
                   Pagar mensualidad
                 </a>
               )}
@@ -69,7 +76,34 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
-      {hasAccess && (
+      {hasAccess && course.modality === "in_person" && (
+        <section className="card space-y-3 border-brand/20 bg-brand-soft">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="h2">Evento presencial</h2>
+              {course.event_starts_at && (
+                <p className="text-sm text-black/70">
+                  <strong>{fmtDate(course.event_starts_at, true)}</strong>
+                  {course.event_ends_at && <> a {fmtDate(course.event_ends_at, true)}</>}
+                </p>
+              )}
+            </div>
+            {enrollment && (
+              <div className="rounded-lg border border-dashed border-brand/40 bg-white px-4 py-2 text-center">
+                <div className="text-xs text-black/50">Tu folio</div>
+                <div className="font-mono text-xl font-bold tracking-widest">{ticketCode(enrollment.id)}</div>
+              </div>
+            )}
+          </div>
+          {venue?.venue_name && <p className="font-medium">{venue.venue_name}</p>}
+          {venue?.address && <p className="text-sm text-black/70">{venue.address}</p>}
+          {venue?.maps_url && <a href={venue.maps_url} target="_blank" rel="noreferrer" className="btn-secondary w-fit">Abrir en el mapa</a>}
+          {venue?.instructions && <p className="whitespace-pre-line text-sm text-black/70">{venue.instructions}</p>}
+          {!venue?.address && <p className="text-sm text-black/60">Pronto publicaremos el lugar exacto; te avisaremos por correo.</p>}
+        </section>
+      )}
+
+      {hasAccess && (course.modality !== "in_person" || lessons.length > 0) && (
         <section className="space-y-4">
           <h2 className="h2">Clases grabadas</h2>
           {lessons.length === 0 && <p className="card text-sm text-black/60">Aún no hay grabaciones publicadas.</p>}

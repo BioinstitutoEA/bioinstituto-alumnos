@@ -6,12 +6,13 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { accessInfo } from "@/lib/access";
 import { requireAdmin } from "@/lib/auth";
 import { toDateTimeInput } from "@/lib/format";
-import type { Course, CourseLive, Enrollment, Lesson, Profile } from "@/lib/types";
-import { addLessons, deleteLesson, updateCourse, updateLesson, updateLive } from "../../actions";
+import type { Course, CourseLive, CourseVenue, Enrollment, Lesson, Profile } from "@/lib/types";
+import { ticketCode } from "@/lib/email/purchase";
+import { addLessons, deleteLesson, notifyEnrolled, updateCourse, updateLesson, updateLive, updateVenue } from "../../actions";
 import { loadWixPlansSafe } from "@/lib/wix/api";
 import { CourseFields } from "../CourseFields";
 
-type Enr = Enrollment & { profile: Pick<Profile, "id" | "full_name" | "email"> };
+type Enr = Enrollment & { profile: Pick<Profile, "id" | "full_name" | "email" | "phone"> };
 
 export default async function CourseAdminPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,10 +21,11 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
   const { data: course } = await supabase.from("courses").select("*").eq("id", id).maybeSingle<Course>();
   if (!course) notFound();
 
-  const [{ data: live }, { data: lessonsData }, { data: enr }, wixPlans] = await Promise.all([
+  const [{ data: live }, { data: venue }, { data: lessonsData }, { data: enr }, wixPlans] = await Promise.all([
     supabase.from("course_live").select("*").eq("course_id", id).maybeSingle<CourseLive>(),
+    supabase.from("course_venue").select("*").eq("course_id", id).maybeSingle<CourseVenue>(),
     supabase.from("lessons").select("*").eq("course_id", id).order("position").order("created_at"),
-    supabase.from("enrollments").select("*, enrollment_active, profile:profiles(id, full_name, email)").eq("course_id", id),
+    supabase.from("enrollments").select("*, enrollment_active, profile:profiles(id, full_name, email, phone)").eq("course_id", id),
     loadWixPlansSafe(),
   ]);
   const lessons = (lessonsData ?? []) as Lesson[];
@@ -53,7 +55,38 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
             </ActionForm>
           </details>
 
+          {/* ---------- Lugar (presencial) ---------- */}
+          {course.modality === "in_person" && (
+            <section className="card">
+              <h2 className="h2 mb-1">Lugar del evento</h2>
+              <p className="mb-4 text-xs text-black/50">Solo lo ven quienes pagaron, en su cuenta y en el correo de confirmación.</p>
+              <ActionForm action={updateVenue.bind(null, id)} className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="label">Lugar</label>
+                  <input name="venue_name" defaultValue={venue?.venue_name ?? ""} className="input" placeholder="Hotel / salón / consultorio" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="label">Dirección</label>
+                  <input name="address" defaultValue={venue?.address ?? ""} className="input" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="label">Enlace de Google Maps</label>
+                  <input name="maps_url" type="url" defaultValue={venue?.maps_url ?? ""} className="input" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="label">Indicaciones</label>
+                  <textarea name="instructions" rows={4} defaultValue={venue?.instructions ?? ""} className="input" placeholder="Hora de registro, qué llevar, estacionamiento, código de vestimenta…" />
+                </div>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                  <input type="checkbox" name="notify" /> Enviar esta información por correo a todos los inscritos
+                </label>
+                <div className="sm:col-span-2"><button className="btn-primary">Guardar lugar</button></div>
+              </ActionForm>
+            </section>
+          )}
+
           {/* ---------- Zoom ---------- */}
+          {course.modality !== "in_person" && (
           <section className="card">
             <h2 className="h2 mb-1">Clase en vivo (Zoom)</h2>
             <p className="mb-4 text-xs text-black/50">Solo lo ven los alumnos con acceso vigente.</p>
@@ -81,16 +114,32 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
               <div className="sm:col-span-2"><button className="btn-primary">Guardar Zoom</button></div>
             </ActionForm>
           </section>
+          )}
 
           {/* ---------- Alumnos del curso ---------- */}
           <section className="card">
-            <h2 className="h2 mb-3">Alumnos inscritos ({enrollments.length})</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="h2">
+                Inscritos ({enrollments.filter((e) => e.enrollment_active).length}
+                {course.capacity ? ` de ${course.capacity}` : ""} con acceso · {enrollments.length} en total)
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                <a href={`/admin/exportar?curso=${id}`} className="btn-secondary">Descargar lista (Excel)</a>
+                <ActionForm action={notifyEnrolled.bind(null, id)}>
+                  <button className="btn-secondary">Reenviar información a todos</button>
+                </ActionForm>
+              </div>
+            </div>
             <ul className="divide-y divide-black/5">
               {enrollments.map((e) => {
                 const info = accessInfo(e);
                 return (
                   <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <Link href={`/admin/alumnos/${e.profile.id}`} className="link">{e.profile.full_name || e.profile.email}</Link>
+                    <span>
+                      <Link href={`/admin/alumnos/${e.profile.id}`} className="link">{e.profile.full_name || e.profile.email}</Link>
+                      <span className="ml-2 font-mono text-xs text-black/40">{ticketCode(e.id)}</span>
+                      {e.profile.phone && <span className="ml-2 text-xs text-black/50">{e.profile.phone}</span>}
+                    </span>
                     <Badge tone={info.tone}>{info.label}</Badge>
                   </li>
                 );

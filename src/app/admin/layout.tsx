@@ -7,7 +7,7 @@ export const metadata = { title: { default: "Administración", template: "%s · 
 const NAV = [
   { href: "/admin", label: "Resumen" },
   { href: "/admin/alumnos", label: "Alumnos" },
-  { href: "/admin/cursos", label: "Cursos" },
+  { href: "/admin/cursos", label: "Cursos y eventos" },
   { href: "/admin/pagos", label: "Pagos" },
 ];
 
@@ -27,6 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 {n.label}
               </Link>
             ))}
+            <Link href="/inscripcion" className="rounded-lg px-3 py-2 text-white/60 hover:bg-white/10 hover:text-white">Página de venta ↗</Link>
             <Link href="/" className="rounded-lg px-3 py-2 text-white/60 hover:bg-white/10 hover:text-white">Vista alumno ↗</Link>
           </nav>
         </div>

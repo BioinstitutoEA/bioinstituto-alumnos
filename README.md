@@ -3,7 +3,10 @@
 Plataforma académica privada en **alumnos.bioinstitutoerikarias.com**:
 - clases grabadas (YouTube "no listado", reproducidas dentro de la plataforma);
 - enlace permanente a Zoom para cursos en vivo;
-- **pagos de tu sitio Wix (erikarias.com) y de Hotmart sincronizados solos**: quien paga entra a la academia sin que hagas nada;
+- **venta de cursos y eventos (en línea y presenciales) desde la propia plataforma**: Stripe (tarjeta, Apple Pay, Google Pay, OXXO), Mercado Pago y PayPal;
+- **pagos de tu sitio Wix (erikarias.com) y de Hotmart sincronizados solos**;
+- eventos presenciales con folio, lugar privado para quien pagó y correo de confirmación;
+- descarga de alumnos e inscritos en Excel/CSV (lista para importar en Wix → Contactos);
 - control de acceso por pago de mensualidad;
 - panel de administración.
 
@@ -26,31 +29,45 @@ Cada inscripción (alumno + curso) tiene un **tipo de acceso**:
 
 La regla vive en la base de datos (`public.enrollment_active`). Aunque alguien manipule la página, Supabase no le entrega las clases ni el enlace de Zoom si su acceso no está vigente.
 
+## Cursos y eventos
+
+En *Admin → Cursos y eventos → + Crear* eliges el **tipo**:
+
+| Tipo | Al pagar |
+|---|---|
+| **En línea · en vivo** | Entra a la academia: enlace permanente de Zoom, grabaciones y materiales. |
+| **En línea · grabado** | Entra a la academia: grabaciones y materiales. |
+| **Presencial** | Recibe por correo su **folio**, el lugar, la dirección, el mapa y las indicaciones. Todo queda también en su cuenta. La dirección exacta solo la ven quienes pagaron. |
+
+Cada uno tiene precio completo (o boleto) y/o mensualidad, moneda, fechas, ciudad, **cupo** (al llenarse se cierra la venta) y la casilla **A la venta**. La página pública es **alumnos.bioinstitutoerikarias.com/inscripcion**, con filtros *En línea* / *Presencial*.
+
+En la ficha de cada evento ves a los inscritos con folio y teléfono, puedes **descargar la lista** y **reenviar la información a todos** (por ejemplo, si cambia el salón).
+
 ## Cómo funcionan los pagos
 
-Los cobros se siguen haciendo **en tu sitio Wix** (Planes de precios: Stripe, Mercado Pago, PayPal, Google Pay…) y en **Hotmart**. Los contactos se quedan en Wix como siempre. La academia solo **lee** esos pagos y da el acceso:
+Hay tres entradas y todas terminan igual: se crea la cuenta (con correo de invitación), se inscribe al alumno y se extiende su acceso.
 
 ```
-Wix · Planes de precios ──► (aviso al instante desde Wix Automations + revisión cada 15 min)
-                            ─► /api/webhooks/wix ─► consulta los pedidos en Wix con la API key
-Hotmart ──► aviso ─► /api/webhooks/hotmart
-        ─► se crea la cuenta (correo de invitación), se inscribe al curso y se extiende el acceso
+1. Esta plataforma: /inscripcion/<curso> → Stripe / Mercado Pago / PayPal → aviso a /api/webhooks/<procesador>
+2. Wix (erikarias.com): Planes de precios vinculados al curso → /api/webhooks/wix (al instante y cada 15 min)
+3. Hotmart: producto vinculado al curso → /api/webhooks/hotmart
 ```
 
-En *Admin → Cursos → (curso)* marcas **qué planes de Wix** dan acceso a ese curso (y el ID de producto de Hotmart). Luego:
+- **Mensualidad:** se cobra sola cada mes.
+  - El acceso llega hasta el fin del periodo pagado, más un margen técnico de 12 h (`SUBSCRIPTION_MARGIN_HOURS`).
+  - Si el cobro falla, **no hay días de gracia**: el acceso vence solo.
+  - Al completar las mensualidades del curso, el acceso queda **de por vida** (y en Stripe/Mercado Pago/PayPal la suscripción se cancela sola).
+- **Pago completo / boleto:** un cobro. En cursos en línea, acceso de por vida.
+- **Reembolso o contracargo:** se retira el acceso. Puedes restaurarlo desde la ficha del alumno.
+- **Cambio de forma de pago:** si se reinscribe con otro medio o paga completo teniendo mensualidad, la suscripción anterior se cancela para no cobrar doble.
+- **Pedidos de Wix:** cada cobro de un plan recurrente cuenta como una mensualidad; un pago único por N meses cuenta como N; un pago único sin vencimiento o un plan gratis es curso completo.
+- Todo es **idempotente** (un pago que llega dos veces no cuenta doble). Lo que falla aparece en *Admin → Pagos* con botón **Reprocesar**.
 
-| Pedido en Wix | En la academia |
-|---|---|
-| Plan **mensual recurrente** | Cada cobro = 1 mensualidad. Acceso hasta el fin del mes pagado (+ margen técnico de `SUBSCRIPTION_MARGIN_HOURS`, 12 h). Si el cobro falla, **no hay días de gracia**: el acceso vence solo. |
-| **Pago único por un periodo** (p. ej. 12 meses) | Cuenta como esas N mensualidades de golpe; acceso hasta la fecha de fin. |
-| **Pago único sin vencimiento** o plan gratis | Curso completo: acceso de por vida. |
-| Completa las mensualidades del curso | Acceso **de por vida** (igual que con pagos manuales). Configura el plan de Wix con ese mismo número de cobros. |
-| Reembolso | Se retira el acceso (puedes restaurarlo en la ficha del alumno). |
-| Cancelación inmediata o pausa | Se corta el acceso de esa mensualidad. Si cancela "al final del periodo", conserva lo que ya pagó. |
+## Tu base de alumnos en Wix
 
-- Todo es **idempotente**: si un pago llega dos veces no se cuenta dos veces.
-- Los pedidos que no se pudieron aplicar (p. ej. contacto sin correo, producto de Hotmart sin curso) aparecen en *Admin → Pagos* con botón **Reprocesar**.
-- *Admin → Pagos → Importar historial completo* revisa también los pedidos antiguos de los planes vinculados: así los alumnos que ya terminaron de pagar quedan con acceso de por vida y reciben su invitación.
+- *Admin → Alumnos → Descargar todos* genera un CSV (abre en Excel) con nombre, apellido, correo, teléfono y una etiqueta por curso.
+  Para pasarlo a Wix: **Contactos → Importar → archivo CSV** y relaciona las columnas.
+- En cada curso o evento: *Descargar lista* (con folio, forma de pago y estado).
 
 ## Fases
 
@@ -59,9 +76,14 @@ En *Admin → Cursos → (curso)* marcas **qué planes de Wix** dan acceso a ese
   - mis cursos, clases grabadas con progreso, Zoom y mi cuenta;
   - admin: resumen de vencimientos, alumnos, inscripciones, registro de pagos, cursos, clases y Zoom.
 - [x] **Fase 2 (código listo; falta conectar tus cuentas):**
+  - venta propia de cursos y eventos (Stripe, Mercado Pago, PayPal), página pública con cupo;
+  - eventos presenciales con folio, lugar privado y correo de confirmación;
   - sincronización automática con Wix (Planes de precios) y Hotmart;
+  - descargas CSV para Excel / Wix;
   - admin de pagos con estado de la sincronización y reprocesos.
+- [ ] Enviar alumnos a Wix Contactos automáticamente (sin descargar/importar).
 - [ ] Correos de aviso (pago fallido, acceso por vencer).
+- [ ] Pago incrustado en la página (sin pasar a la ventana del procesador).
 - [ ] **Fase 3:** documentos y tareas (entregas y calificación).
 - [ ] **Fase 4:** foro por curso y blog / avisos del director.
 - [ ] **Fase 5:** marca final, revisión en celular y migración de alumnos actuales.
@@ -105,9 +127,35 @@ En *Admin → Cursos → (curso)* marcas **qué planes de Wix** dan acceso a ese
 3. **Site configuration → Environment variables:** agrega las variables de `.env.example` con los valores del paso 1.8.
 4. **Deploy.** Te dará una dirección tipo `bioinstituto-alumnos.netlify.app`. Prueba ahí primero.
 
-### 3. Conectar los pagos
+### 3. Conectar los pagos y el correo
 
-Pon cada valor en Netlify (*Site configuration → Environment variables*) y vuelve a publicar (*Deploys → Trigger deploy*). **Nunca pegues estas llaves en un chat ni en GitHub.**
+Pon cada valor en Netlify (*Site configuration → Environment variables*) y vuelve a publicar (*Deploys → Trigger deploy*). **Nunca pegues estas llaves en un chat ni en GitHub.** Un medio de pago sin llaves no aparece como opción.
+
+**Stripe** (tarjetas, Apple Pay, Google Pay, OXXO)
+1. *Developers → API keys:* copia la **Secret key** → `STRIPE_SECRET_KEY`.
+2. *Developers → Webhooks → Add endpoint:*
+   - URL: `https://alumnos.bioinstitutoerikarias.com/api/webhooks/stripe`;
+   - eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `charge.refunded`, `charge.dispute.created`;
+   - copia el **Signing secret** → `STRIPE_WEBHOOK_SECRET`.
+3. *Settings → Payment methods:* activa Apple Pay, Google Pay y OXXO.
+4. *Settings → Branding:* sube tu logo y colores (así se ve la ventana de pago).
+5. *Settings → Billing → Customer portal:* guarda la configuración y permite actualizar el método de pago (botón "Actualizar tarjeta").
+
+**Mercado Pago**
+1. *Tus integraciones → Crear aplicación* (Checkout Pro + Suscripciones) → *Credenciales de producción* → **Access token** → `MP_ACCESS_TOKEN`.
+2. *Webhooks:* URL `https://alumnos.bioinstitutoerikarias.com/api/webhooks/mercadopago`; eventos **Pagos** y **Planes y suscripciones**; copia la **clave secreta** → `MP_WEBHOOK_SECRET`.
+
+**PayPal**
+1. developer.paypal.com → *Apps & Credentials* → modo **Live** → *Create App* → **Client ID** y **Secret** → `PAYPAL_CLIENT_ID` y `PAYPAL_CLIENT_SECRET`.
+2. En la app → *Add Webhook*: URL `https://alumnos.bioinstitutoerikarias.com/api/webhooks/paypal`; eventos `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.SALE.COMPLETED`, `PAYMENT.SALE.REFUNDED`, `PAYMENT.SALE.REVERSED`, `CUSTOMER.DISPUTE.CREATED`; copia el **Webhook ID** → `PAYPAL_WEBHOOK_ID`.
+
+**Correo de confirmación (Resend)** — para enviar folio, lugar e indicaciones
+1. Crea una cuenta gratis en **resend.com** → *Domains → Add domain* → `bioinstitutoerikarias.com`, y agrega en tu DNS los registros que te indique (es el mismo lugar donde se configura el subdominio, paso 4).
+2. *API Keys → Create* → `RESEND_API_KEY`.
+3. `EMAIL_FROM` = `Bioinstituto <academia@bioinstitutoerikarias.com>` y, si quieres que las respuestas te lleguen, `EMAIL_REPLY_TO` = tu correo.
+Sin esto la plataforma funciona igual, pero la información solo se ve en la cuenta del alumno.
+
+**Antes de vender:** revisa y completa los textos de `src/app/legal/[slug]/page.tsx` (términos, privacidad, reembolsos).
 
 **Wix (erikarias.com)**
 1. Entra a **https://manage.wix.com/account/api-keys** (Administrador de API keys de tu cuenta Wix) → *Generar API key*.
@@ -157,8 +205,10 @@ Pon cada valor en Netlify (*Site configuration → Environment variables*) y vue
 ## Uso diario (administrador)
 
 - **Nuevo alumno:** *Admin → Alumnos → + Agregar alumno*. Puedes inscribirlo y registrar su primer pago en el mismo paso. Le llega un correo para crear su contraseña.
-- **Abrir inscripciones:** crea o reactiva el plan en Wix (*Planes de precios*), compártelo como siempre y márcalo en *Admin → Cursos → (curso)*.
-- **Pagos de Wix y Hotmart:** se aplican solos. Revísalos en *Admin → Pagos*. Los contactos siguen en Wix.
+- **Nuevo curso o evento a la venta:** *Admin → Cursos y eventos → + Crear*, pon precio, cupo y marca **A la venta**. Comparte `alumnos.bioinstitutoerikarias.com/inscripcion/<nombre>`. En presenciales, llena *Lugar del evento*.
+- **Si también lo vendes en Wix o Hotmart:** marca el plan de Wix o escribe el ID de producto de Hotmart en el mismo curso.
+- **Pagos:** se aplican solos. Revísalos en *Admin → Pagos* (incluye quién empezó a pagar y no terminó).
+- **Pasar alumnos a Wix:** *Admin → Alumnos → Descargar todos* e impórtalo en Wix → Contactos.
 - **Pago fuera de línea (transferencia, efectivo):** en la ficha del alumno → *Registrar pago* (+1 mes).
 - **Alguien pagó todo el curso:** en la ficha → *Editar acceso* → tipo **Pago completo**. Ya no depende de mensualidades.
 - **Clases:**

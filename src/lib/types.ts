@@ -1,5 +1,5 @@
 export type Role = "student" | "admin";
-export type Modality = "live" | "recorded";
+export type Modality = "live" | "recorded" | "in_person";
 export type Plan = "monthly" | "full" | "scholarship" | "courtesy";
 export type EnrollmentStatus = "active" | "revoked";
 
@@ -26,9 +26,28 @@ export interface Course {
   ends_on: string | null;
   renew_url: string | null;
   hotmart_product_id: string | null;
+  event_starts_at: string | null;
+  event_ends_at: string | null;
+  city: string | null;
+  capacity: number | null;
   wix_plan_ids: string[];
+  price_monthly: number | null;
+  price_full: number | null;
+  currency: string;
+  enrollment_open: boolean;
+  paypal_product_id: string | null;
+  paypal_plan_id: string | null;
+  paypal_plan_key: string | null;
   published: boolean;
   created_at: string;
+}
+
+export interface CourseVenue {
+  course_id: string;
+  venue_name: string | null;
+  address: string | null;
+  maps_url: string | null;
+  instructions: string | null;
 }
 
 export interface CourseLive {

@@ -176,6 +176,7 @@ export async function syncOrder(order: WixOrder, plans?: Map<string, CourseRef[]
           accessUntil: m.unit.periodEnd ? new Date(m.unit.periodEnd.getTime() + margin) : null,
           subscriptionId: order.id,
           raw: { order: order.id, plan: order.planName, unit: m.unit.key, status: order.status },
+          silent: order.status !== "ACTIVE", // historial: sin correos de confirmación
         });
       }
     }

@@ -1,3 +1,4 @@
+import { toDateTimeInput } from "@/lib/format";
 import type { Course } from "@/lib/types";
 import type { WixPlan } from "@/lib/wix/api";
 
@@ -5,45 +6,77 @@ export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: 
   return (
     <>
       <div className="sm:col-span-2">
-        <label className="label">Nombre del curso *</label>
+        <label className="label">Nombre del curso o evento *</label>
         <input name="title" required defaultValue={course?.title} className="input" />
       </div>
       <div>
-        <label className="label">Modalidad</label>
+        <label className="label">Tipo</label>
         <select name="modality" defaultValue={course?.modality ?? "live"} className="input">
-          <option value="live">En vivo (Zoom + grabaciones)</option>
-          <option value="recorded">Solo grabado</option>
+          <option value="live">En línea · en vivo (Zoom + grabaciones)</option>
+          <option value="recorded">En línea · solo grabado</option>
+          <option value="in_person">Presencial</option>
         </select>
+        <p className="mt-1 text-xs text-black/50">En línea: al pagar entra a la academia. Presencial: recibe por correo el lugar y las indicaciones.</p>
       </div>
       <div>
         <label className="label">Número de mensualidades</label>
         <input type="number" min={1} name="installments_total" defaultValue={course?.installments_total ?? 1} className="input" />
-        <p className="mt-1 text-xs text-black/50">Al pagarlas todas, el alumno conserva acceso de por vida.</p>
+        <p className="mt-1 text-xs text-black/50">1 para eventos de un solo pago. Al pagarlas todas, el acceso queda de por vida.</p>
       </div>
       <div>
-        <label className="label">Inicio</label>
-        <input type="date" name="starts_on" defaultValue={course?.starts_on ?? ""} className="input" />
+        <label className="label">Inicio (fecha y hora)</label>
+        <input type="datetime-local" name="event_starts_at" defaultValue={toDateTimeInput(course?.event_starts_at) || (course?.starts_on ? `${course.starts_on}T00:00` : "")} className="input" />
       </div>
       <div>
-        <label className="label">Fin</label>
-        <input type="date" name="ends_on" defaultValue={course?.ends_on ?? ""} className="input" />
+        <label className="label">Fin (fecha y hora)</label>
+        <input type="datetime-local" name="event_ends_at" defaultValue={toDateTimeInput(course?.event_ends_at) || (course?.ends_on ? `${course.ends_on}T00:00` : "")} className="input" />
+      </div>
+      <div>
+        <label className="label">Ciudad (presencial)</label>
+        <input name="city" defaultValue={course?.city ?? ""} className="input" placeholder="p. ej. Guadalajara, Jal." />
+        <p className="mt-1 text-xs text-black/50">Se ve en la página de venta. La dirección exacta solo la ven quienes pagan.</p>
+      </div>
+      <div>
+        <label className="label">Cupo</label>
+        <input type="number" min={1} name="capacity" defaultValue={course?.capacity ?? ""} className="input" placeholder="vacío = sin límite" />
       </div>
       <div className="sm:col-span-2">
         <label className="label">Descripción corta</label>
         <input name="short_description" defaultValue={course?.short_description ?? ""} className="input" />
       </div>
       <div className="sm:col-span-2">
-        <label className="label">Descripción completa</label>
-        <textarea name="description" rows={4} defaultValue={course?.description ?? ""} className="input" />
+        <label className="label">Descripción completa (página de venta)</label>
+        <textarea name="description" rows={5} defaultValue={course?.description ?? ""} className="input" />
       </div>
-      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2">
-        <legend className="px-1 text-xs text-black/60">Pagos en erikarias.com (Wix · Planes de precios)</legend>
-        <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
+      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2 sm:grid-cols-3">
+        <legend className="px-1 text-xs text-black/60">Venta en esta plataforma</legend>
         <div>
-          <label className="label">Enlace para pagar / renovar</label>
-          <input name="renew_url" type="url" defaultValue={course?.renew_url ?? ""} className="input" placeholder="https://www.erikarias.com/..." />
-          <p className="mt-1 text-xs text-black/50">Página del plan en tu sitio. Se le muestra al alumno cuando su acceso vence.</p>
+          <label className="label">Precio completo / boleto</label>
+          <input type="number" step="0.01" min={0} name="price_full" defaultValue={course?.price_full ?? ""} className="input" placeholder="vacío = no se vende así" />
         </div>
+        <div>
+          <label className="label">Precio mensualidad</label>
+          <input type="number" step="0.01" min={0} name="price_monthly" defaultValue={course?.price_monthly ?? ""} className="input" placeholder="vacío = no se vende así" />
+        </div>
+        <div>
+          <label className="label">Moneda</label>
+          <select name="currency" defaultValue={course?.currency ?? "MXN"} className="input">
+            <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
+          </select>
+        </div>
+        <label className="flex items-center gap-2 text-sm sm:col-span-3">
+          <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />
+          A la venta (aparece en la página pública de inscripciones)
+        </label>
+        <div className="sm:col-span-3">
+          <label className="label">Enlace externo para pagar o renovar (opcional)</label>
+          <input name="renew_url" type="url" defaultValue={course?.renew_url ?? ""} className="input" placeholder="Solo si se vende en otro lado, p. ej. un plan de erikarias.com o Hotmart" />
+          <p className="mt-1 text-xs text-black/50">Vacío = se usa la página de venta de esta plataforma.</p>
+        </div>
+      </fieldset>
+      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2">
+        <legend className="px-1 text-xs text-black/60">También se vende en erikarias.com (Wix · Planes de precios)</legend>
+        <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
       </fieldset>
       <div className="sm:col-span-2">
         <label className="label">Imagen de portada (URL)</label>
@@ -55,7 +88,7 @@ export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: 
       </div>
       <div>
         <label className="label">ID de producto Hotmart</label>
-        <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Para recibir los pagos de Hotmart" />
+        <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Si también se vende en Hotmart" />
       </div>
     </>
   );

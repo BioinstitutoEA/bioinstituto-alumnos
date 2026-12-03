@@ -62,6 +62,9 @@ export function ProviderSelect({ name = "provider" }: { name?: string }) {
       <option value="manual">Manual / otro</option>
       <option value="transferencia">Transferencia</option>
       <option value="efectivo">Efectivo</option>
+      <option value="stripe">Stripe / tarjeta</option>
+      <option value="mercadopago">Mercado Pago</option>
+      <option value="paypal">PayPal</option>
       <option value="wix">Wix (erikarias.com)</option>
       <option value="hotmart">Hotmart</option>
     </select>

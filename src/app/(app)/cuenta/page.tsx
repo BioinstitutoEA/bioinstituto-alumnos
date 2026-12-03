@@ -5,7 +5,8 @@ import { accessInfo, PLAN_LABEL } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, money } from "@/lib/format";
 import type { Course, Enrollment, Payment } from "@/lib/types";
-import { updateMyProfile } from "../actions";
+import { PROVIDER_LABEL } from "@/lib/payments/config";
+import { openCardPortal, updateMyProfile } from "../actions";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -57,7 +58,12 @@ export default async function AccountPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {e.subscription_provider && !e.paid_in_full && (
-                      <span className="text-xs text-black/50">Cobro automático: {e.subscription_provider === "wix" ? "erikarias.com" : "Hotmart"}</span>
+                      <span className="text-xs text-black/50">Cobro automático: {PROVIDER_LABEL[e.subscription_provider] ?? e.subscription_provider}</span>
+                    )}
+                    {e.subscription_provider === "stripe" && !e.paid_in_full && (
+                      <form action={openCardPortal.bind(null, e.id)}>
+                        <button className="link text-xs">Actualizar tarjeta</button>
+                      </form>
                     )}
                     <Badge tone={info.tone}>{info.label}</Badge>
                   </div>

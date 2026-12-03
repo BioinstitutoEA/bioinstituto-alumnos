@@ -7,7 +7,7 @@ create extension if not exists pgcrypto;
 
 -- ---------- Tipos ----------
 create type public.user_role         as enum ('student', 'admin');
-create type public.course_modality   as enum ('live', 'recorded');
+create type public.course_modality   as enum ('live', 'recorded', 'in_person');  -- en vivo por Zoom, grabado, presencial
 -- monthly     = paga mensualidades; acceso hasta "access_until".
 --               Al completar todas las mensualidades → acceso de por vida.
 -- full        = pagó el curso completo → acceso de por vida.
@@ -57,9 +57,20 @@ create table public.courses (
   installments_total int  not null default 1 check (installments_total >= 1),
   starts_on          date,
   ends_on            date,
-  renew_url          text,      -- enlace para pagar/renovar (p. ej. la página del plan en erikarias.com)
+  event_starts_at    timestamptz,  -- fecha y hora exacta (eventos y talleres)
+  event_ends_at      timestamptz,
+  city               text,         -- presencial: ciudad (pública); la dirección exacta va en course_venue
+  capacity           int check (capacity is null or capacity > 0),  -- cupo (vacío = sin límite)
+  renew_url          text,      -- opcional: enlace externo para pagar (si no, se usa /inscripcion/<slug>)
   hotmart_product_id text,      -- ID del producto en Hotmart (sus pagos activan este curso)
   wix_plan_ids       text[] not null default '{}',  -- planes de Wix (Pricing Plans) que dan acceso a este curso
+  price_monthly      numeric(12, 2),  -- precio de cada mensualidad (vacío = no se vende en mensualidades)
+  price_full         numeric(12, 2),  -- precio completo / boleto (vacío = no se vende completo)
+  currency           text not null default 'MXN',
+  enrollment_open    boolean not null default false,  -- a la venta en /inscripcion
+  paypal_product_id  text,      -- uso interno (se crean solos)
+  paypal_plan_id     text,
+  paypal_plan_key    text,
   published          boolean not null default true,
   created_at         timestamptz not null default now()
 );
@@ -73,6 +84,16 @@ create table public.course_live (
   schedule_text   text,         -- p. ej. "Martes y jueves, 7:00 pm (CDMX)"
   next_session_at timestamptz,
   updated_at      timestamptz not null default now()
+);
+
+-- Datos del evento presencial (lugar exacto e indicaciones): solo los ve quien compró.
+create table public.course_venue (
+  course_id    uuid primary key references public.courses (id) on delete cascade,
+  venue_name   text,          -- p. ej. "Hotel Galería Plaza, salón Jade"
+  address      text,
+  maps_url     text,
+  instructions text,          -- qué llevar, horario de registro, estacionamiento, etc.
+  updated_at   timestamptz not null default now()
 );
 
 -- ---------- Clases grabadas ----------
@@ -100,9 +121,9 @@ create table public.enrollments (
   access_until      timestamptz,
   paid_in_full      boolean not null default false,
   installments_paid int     not null default 0 check (installments_paid >= 0),
-  source            text    not null default 'manual',   -- manual | wix | hotmart
-  subscription_provider text,                            -- quién cobra la mensualidad automática (wix | hotmart)
-  subscription_id   text,                                -- pedido del plan en Wix / código de suscriptor en Hotmart
+  source            text    not null default 'manual',   -- manual | stripe | mercadopago | paypal | wix | hotmart
+  subscription_provider text,                            -- quién cobra la mensualidad automática
+  subscription_id   text,                                -- suscripción / pedido de Wix / suscriptor de Hotmart
   notes             text,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
@@ -157,7 +178,7 @@ create table public.payments (
   enrollment_id  uuid references public.enrollments (id) on delete set null,
   user_id        uuid references public.profiles (id) on delete set null,
   course_id      uuid references public.courses (id) on delete set null,
-  provider       text not null default 'manual',  -- manual | wix | hotmart | transferencia | efectivo
+  provider       text not null default 'manual',  -- manual | stripe | mercadopago | paypal | wix | hotmart | transferencia | efectivo
   external_id    text,
   amount         numeric(12, 2),
   currency       text not null default 'MXN',
@@ -223,6 +244,34 @@ begin
   return e;
 end $$;
 
+-- ---------- Cobros dentro de la plataforma ----------
+-- Cada intento de compra en /inscripcion. Une el pago del procesador con el curso y el alumno.
+create table public.checkouts (
+  id            uuid primary key default gen_random_uuid(),
+  course_id     uuid not null references public.courses (id) on delete cascade,
+  kind          text not null check (kind in ('monthly', 'full')),
+  provider      text not null check (provider in ('stripe', 'mercadopago', 'paypal')),
+  email         text not null,
+  full_name     text not null default '',
+  phone         text,
+  amount        numeric(12, 2) not null,
+  currency      text not null,
+  status        text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'cancelled')),
+  provider_ref  text,      -- id de sesión / orden / suscripción en el procesador
+  user_id       uuid references public.profiles (id) on delete set null,
+  enrollment_id uuid references public.enrollments (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  completed_at  timestamptz
+);
+create index checkouts_provider_ref_idx on public.checkouts (provider, provider_ref);
+
+-- Lugares ocupados (inscripciones vigentes) para respetar el cupo. Se puede consultar sin sesión.
+create function public.seats_taken(p_course uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.enrollments e
+  where e.course_id = p_course and public.enrollment_active(e);
+$$;
+
 -- ---------- Sincronización con Wix y Hotmart ----------
 -- Bitácora de avisos de Hotmart y de problemas al sincronizar pedidos de Wix.
 create table public.webhook_events (
@@ -258,6 +307,8 @@ create table public.lesson_progress (
 alter table public.profiles        enable row level security;
 alter table public.courses         enable row level security;
 alter table public.course_live     enable row level security;
+alter table public.course_venue    enable row level security;
+alter table public.checkouts       enable row level security;
 alter table public.lessons         enable row level security;
 alter table public.enrollments     enable row level security;
 alter table public.payments        enable row level security;
@@ -284,6 +335,10 @@ create policy courses_admin on public.courses for all to authenticated
 create policy live_select on public.course_live for select to authenticated
   using (public.has_course_access(course_id));
 create policy live_admin on public.course_live for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy venue_select on public.course_venue for select to authenticated
+  using (public.has_course_access(course_id));
+create policy venue_admin on public.course_venue for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 create policy lessons_select on public.lessons for select to authenticated
@@ -314,6 +369,7 @@ create policy progress_delete on public.lesson_progress for delete to authentica
   using (user_id = auth.uid());
 
 -- Cobros y avisos: solo el admin los consulta (el servidor los escribe con la llave de servicio).
+create policy checkouts_admin on public.checkouts for select to authenticated using (public.is_admin());
 create policy sync_state_admin on public.sync_state for select to authenticated using (public.is_admin());
 create policy webhooks_admin on public.webhook_events for select to authenticated using (public.is_admin());
 
