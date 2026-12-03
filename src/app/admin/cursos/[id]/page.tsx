@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { toDateTimeInput } from "@/lib/format";
 import type { Course, CourseLive, Enrollment, Lesson, Profile } from "@/lib/types";
 import { addLessons, deleteLesson, updateCourse, updateLesson, updateLive } from "../../actions";
+import { loadWixPlansSafe } from "@/lib/wix/api";
 import { CourseFields } from "../CourseFields";
 
 type Enr = Enrollment & { profile: Pick<Profile, "id" | "full_name" | "email"> };
@@ -19,10 +20,11 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
   const { data: course } = await supabase.from("courses").select("*").eq("id", id).maybeSingle<Course>();
   if (!course) notFound();
 
-  const [{ data: live }, { data: lessonsData }, { data: enr }] = await Promise.all([
+  const [{ data: live }, { data: lessonsData }, { data: enr }, wixPlans] = await Promise.all([
     supabase.from("course_live").select("*").eq("course_id", id).maybeSingle<CourseLive>(),
     supabase.from("lessons").select("*").eq("course_id", id).order("position").order("created_at"),
     supabase.from("enrollments").select("*, enrollment_active, profile:profiles(id, full_name, email)").eq("course_id", id),
+    loadWixPlansSafe(),
   ]);
   const lessons = (lessonsData ?? []) as Lesson[];
   const enrollments = ((enr ?? []) as Enr[]).sort((a, b) => (a.profile.full_name || "").localeCompare(b.profile.full_name || ""));
@@ -34,9 +36,6 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="h1">{course.title}</h1>
           <Link href={`/cursos/${course.slug}`} className="link text-sm">Ver como alumno ↗</Link>
-          {course.enrollment_open && (
-            <Link href={`/inscripcion/${course.slug}`} className="link text-sm">Página de inscripción ↗</Link>
-          )}
         </div>
       </div>
 
@@ -46,7 +45,7 @@ export default async function CourseAdminPage({ params }: { params: Promise<{ id
           <details className="card">
             <summary className="h2">Datos del curso</summary>
             <ActionForm action={updateCourse.bind(null, id)} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <CourseFields course={course} />
+              <CourseFields course={course} wixPlans={wixPlans} />
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <input type="checkbox" name="published" defaultChecked={course.published} /> Publicado (visible para alumnos inscritos)
               </label>

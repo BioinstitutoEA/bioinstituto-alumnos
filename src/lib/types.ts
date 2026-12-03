@@ -26,13 +26,7 @@ export interface Course {
   ends_on: string | null;
   renew_url: string | null;
   hotmart_product_id: string | null;
-  price_monthly: number | null;
-  price_full: number | null;
-  currency: string;
-  enrollment_open: boolean;
-  paypal_product_id: string | null;
-  paypal_plan_id: string | null;
-  paypal_plan_key: string | null;
+  wix_plan_ids: string[];
   published: boolean;
   created_at: string;
 }

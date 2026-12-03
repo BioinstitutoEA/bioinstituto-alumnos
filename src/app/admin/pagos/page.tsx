@@ -3,7 +3,9 @@ import { Badge } from "@/components/Badge";
 import { requireAdmin } from "@/lib/auth";
 import { fmtDate, money } from "@/lib/format";
 import { PROVIDER_LABEL } from "@/lib/payments/config";
-import { reprocessHotmart } from "../actions";
+import { wixConfigured } from "@/lib/wix/api";
+import type { SyncSummary } from "@/lib/wix/sync";
+import { reprocessHotmart, reprocessWix, runWixSync } from "../actions";
 
 export const metadata = { title: "Pagos" };
 
@@ -12,9 +14,9 @@ type Any = any;
 
 export default async function PaymentsPage() {
   const { supabase } = await requireAdmin();
-  const [{ data: payments }, { data: checkouts }, { data: events }] = await Promise.all([
+  const [{ data: payments }, { data: state }, { data: events }] = await Promise.all([
     supabase.from("payments").select("*, profile:profiles(id, full_name, email), course:courses(title)").order("paid_at", { ascending: false }).limit(100),
-    supabase.from("checkouts").select("*, course:courses(title)").neq("status", "paid").order("created_at", { ascending: false }).limit(30),
+    supabase.from("sync_state").select("value, updated_at").eq("key", "wix").maybeSingle(),
     supabase.from("webhook_events").select("id, provider, event_type, status, error, created_at").eq("status", "error").order("created_at", { ascending: false }).limit(30),
   ]);
 
@@ -22,10 +24,12 @@ export default async function PaymentsPage() {
     <div className="space-y-6">
       <h1 className="h1">Pagos</h1>
 
+      <WixPanel last={(state?.value ?? null) as SyncSummary | null} />
+
       {(events ?? []).length > 0 && (
         <section className="card border-red-200">
           <h2 className="h2 mb-1 text-red-800">Avisos con error ({events!.length})</h2>
-          <p className="mb-3 text-xs text-black/60">Pagos que llegaron pero no se pudieron aplicar. Corrige la causa y reprocesa (Hotmart), o inscribe al alumno manualmente.</p>
+          <p className="mb-3 text-xs text-black/60">Pagos que llegaron pero no se pudieron aplicar (p. ej. producto de Hotmart sin curso, o contacto de Wix sin correo). Corrige la causa y presiona Reprocesar, o inscribe al alumno manualmente.</p>
           <ul className="divide-y divide-black/5 text-sm">
             {(events as Any[]).map((e) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -33,8 +37,8 @@ export default async function PaymentsPage() {
                   <span className="font-medium">{PROVIDER_LABEL[e.provider] ?? e.provider}</span> · {e.event_type} · {fmtDate(e.created_at, true)}
                   <div className="text-xs text-red-700">{e.error}</div>
                 </div>
-                {e.provider === "hotmart" && (
-                  <form action={reprocessHotmart.bind(null, e.id)}>
+                {(e.provider === "hotmart" || e.provider === "wix") && (
+                  <form action={(e.provider === "wix" ? reprocessWix : reprocessHotmart).bind(null, e.id)}>
                     <button className="btn-secondary">Reprocesar</button>
                   </form>
                 )}
@@ -65,27 +69,41 @@ export default async function PaymentsPage() {
         </table>
       </section>
 
-      <section className="card overflow-x-auto p-0">
-        <h2 className="h2 px-5 pt-4">Pagos iniciados sin completar</h2>
-        <p className="px-5 text-xs text-black/50">Personas que empezaron a pagar y no terminaron: útil para darles seguimiento por WhatsApp.</p>
-        <table className="table mt-2">
-          <thead><tr><th>Fecha</th><th>Nombre</th><th>Correo / WhatsApp</th><th>Curso</th><th>Opción</th><th>Medio</th><th>Estado</th></tr></thead>
-          <tbody>
-            {(checkouts as Any[] ?? []).map((c) => (
-              <tr key={c.id}>
-                <td>{fmtDate(c.created_at, true)}</td>
-                <td>{c.full_name}</td>
-                <td>{c.email}{c.phone ? ` · ${c.phone}` : ""}</td>
-                <td>{c.course?.title}</td>
-                <td>{c.kind === "full" ? "Completo" : "Mensual"} · {money(c.amount, c.currency)}</td>
-                <td>{PROVIDER_LABEL[c.provider]}</td>
-                <td><Badge tone={c.status === "failed" ? "bad" : "warn"}>{c.status === "pending" ? "Pendiente" : c.status === "failed" ? "Falló" : "Cancelado"}</Badge></td>
-              </tr>
-            ))}
-            {(checkouts ?? []).length === 0 && <tr><td colSpan={7} className="text-black/50">Nada pendiente.</td></tr>}
-          </tbody>
-        </table>
-      </section>
     </div>
+  );
+}
+
+function WixPanel({ last }: { last: SyncSummary | null }) {
+  const configured = wixConfigured();
+  return (
+    <section className="card space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="h2">Sincronización con Wix (erikarias.com)</h2>
+          <p className="text-xs text-black/60">
+            Se revisa sola cada 15 minutos y al instante cuando Wix avisa de una compra. Cada pago de un plan vinculado a un curso
+            crea la cuenta del alumno (si no existe), lo inscribe y extiende su acceso.
+          </p>
+        </div>
+        {configured && (
+          <div className="flex flex-wrap gap-2">
+            <form action={runWixSync.bind(null, "quick")}><button className="btn-primary">Sincronizar ahora</button></form>
+            <form action={runWixSync.bind(null, "full")}><button className="btn-secondary">Importar historial completo</button></form>
+          </div>
+        )}
+      </div>
+      {!configured ? (
+        <p className="text-sm text-amber-800">Falta configurar la API key de Wix (WIX_API_KEY y WIX_SITE_ID) en Netlify.</p>
+      ) : last ? (
+        <p className="text-sm">
+          Última revisión: <strong>{fmtDate(last.at, true)}</strong> ({last.mode === "full" ? "historial completo" : "rápida"}) ·{" "}
+          {last.orders} pedidos revisados · {last.processed} aplicados ·{" "}
+          {last.errors > 0 ? <span className="text-red-700">{last.errors} con error</span> : "sin errores"}
+          {last.message && <span className="block text-xs text-black/60">{last.message}</span>}
+        </p>
+      ) : (
+        <p className="text-sm text-black/60">Aún no se ha sincronizado.</p>
+      )}
+    </section>
   );
 }

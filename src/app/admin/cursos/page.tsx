@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
 import type { Course } from "@/lib/types";
 import { createCourse } from "../actions";
+import { loadWixPlansSafe } from "@/lib/wix/api";
 import { CourseFields } from "./CourseFields";
 
 export const metadata = { title: "Cursos" };
@@ -13,10 +14,10 @@ type Row = Course & { lessons: { count: number }[]; enrollments: { enrollment_ac
 
 export default async function CoursesPage() {
   const { supabase } = await requireAdmin();
-  const { data } = await supabase
-    .from("courses")
-    .select("*, lessons(count), enrollments(enrollment_active)")
-    .order("created_at", { ascending: false });
+  const [{ data }, wixPlans] = await Promise.all([
+    supabase.from("courses").select("*, lessons(count), enrollments(enrollment_active)").order("created_at", { ascending: false }),
+    loadWixPlansSafe(),
+  ]);
   const rows = (data ?? []) as Row[];
 
   return (
@@ -26,7 +27,7 @@ export default async function CoursesPage() {
       <details className="card">
         <summary className="h2 text-brand">+ Crear curso</summary>
         <ActionForm action={createCourse} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <CourseFields />
+          <CourseFields wixPlans={wixPlans} />
           <div className="sm:col-span-2">
             <button className="btn-primary">Crear curso</button>
           </div>

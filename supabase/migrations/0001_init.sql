@@ -57,15 +57,9 @@ create table public.courses (
   installments_total int  not null default 1 check (installments_total >= 1),
   starts_on          date,
   ends_on            date,
-  renew_url          text,      -- opcional: enlace externo para pagar (si no, se usa /inscripcion/<slug>)
+  renew_url          text,      -- enlace para pagar/renovar (p. ej. la página del plan en erikarias.com)
   hotmart_product_id text,      -- ID del producto en Hotmart (sus pagos activan este curso)
-  price_monthly      numeric(12, 2),  -- precio de cada mensualidad (vacío = no se vende en mensualidades)
-  price_full         numeric(12, 2),  -- precio del curso completo (vacío = no se vende completo)
-  currency           text not null default 'MXN',
-  enrollment_open    boolean not null default false,  -- visible en /inscripcion para comprar
-  paypal_product_id  text,      -- uso interno (se crean solos)
-  paypal_plan_id     text,
-  paypal_plan_key    text,
+  wix_plan_ids       text[] not null default '{}',  -- planes de Wix (Pricing Plans) que dan acceso a este curso
   published          boolean not null default true,
   created_at         timestamptz not null default now()
 );
@@ -106,15 +100,16 @@ create table public.enrollments (
   access_until      timestamptz,
   paid_in_full      boolean not null default false,
   installments_paid int     not null default 0 check (installments_paid >= 0),
-  source            text    not null default 'manual',   -- manual | hotmart | stripe | mercadopago | paypal
-  subscription_provider text,                            -- quién cobra la mensualidad automática
-  subscription_id   text,                                -- id de la suscripción en ese procesador
+  source            text    not null default 'manual',   -- manual | wix | hotmart
+  subscription_provider text,                            -- quién cobra la mensualidad automática (wix | hotmart)
+  subscription_id   text,                                -- pedido del plan en Wix / código de suscriptor en Hotmart
   notes             text,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   unique (user_id, course_id)
 );
 create index enrollments_course_idx on public.enrollments (course_id);
+create index courses_wix_plans_idx on public.courses using gin (wix_plan_ids);
 create index enrollments_subscription_idx on public.enrollments (subscription_provider, subscription_id);
 
 -- Regla única de acceso. La usan la base de datos (RLS) y la app.
@@ -162,7 +157,7 @@ create table public.payments (
   enrollment_id  uuid references public.enrollments (id) on delete set null,
   user_id        uuid references public.profiles (id) on delete set null,
   course_id      uuid references public.courses (id) on delete set null,
-  provider       text not null default 'manual',  -- manual | hotmart | stripe | mercadopago | paypal | transferencia
+  provider       text not null default 'manual',  -- manual | wix | hotmart | transferencia | efectivo
   external_id    text,
   amount         numeric(12, 2),
   currency       text not null default 'MXN',
@@ -188,7 +183,8 @@ create function public.apply_payment(
   p_external_id text        default null,
   p_notes       text        default null,
   p_raw         jsonb       default null,
-  p_period_end  timestamptz default null
+  p_period_end  timestamptz default null,
+  p_paid_at     timestamptz default null
 ) returns public.enrollments
 language plpgsql security definer set search_path = public as $$
 declare
@@ -209,9 +205,9 @@ begin
   end if;
 
   insert into public.payments (enrollment_id, user_id, course_id, provider, external_id,
-                               amount, currency, months_covered, notes, raw)
+                               amount, currency, months_covered, paid_at, notes, raw)
   values (e.id, e.user_id, e.course_id, p_provider, p_external_id,
-          p_amount, coalesce(p_currency, 'MXN'), greatest(p_months, 0), p_notes, p_raw);
+          p_amount, coalesce(p_currency, 'MXN'), greatest(p_months, 0), coalesce(p_paid_at, now()), p_notes, p_raw);
 
   update public.enrollments
      set installments_paid = installments_paid + greatest(p_months, 0),
@@ -227,28 +223,8 @@ begin
   return e;
 end $$;
 
--- ---------- Cobros dentro de la plataforma ----------
--- Cada intento de compra en /inscripcion. Une el pago del procesador con el curso y el alumno.
-create table public.checkouts (
-  id            uuid primary key default gen_random_uuid(),
-  course_id     uuid not null references public.courses (id) on delete cascade,
-  kind          text not null check (kind in ('monthly', 'full')),
-  provider      text not null check (provider in ('stripe', 'mercadopago', 'paypal')),
-  email         text not null,
-  full_name     text not null default '',
-  phone         text,
-  amount        numeric(12, 2) not null,
-  currency      text not null,
-  status        text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'cancelled')),
-  provider_ref  text,      -- id de sesión / orden / suscripción en el procesador
-  user_id       uuid references public.profiles (id) on delete set null,
-  enrollment_id uuid references public.enrollments (id) on delete set null,
-  created_at    timestamptz not null default now(),
-  completed_at  timestamptz
-);
-create index checkouts_provider_ref_idx on public.checkouts (provider, provider_ref);
-
--- Bitácora de avisos recibidos de Stripe, Mercado Pago, PayPal y Hotmart.
+-- ---------- Sincronización con Wix y Hotmart ----------
+-- Bitácora de avisos de Hotmart y de problemas al sincronizar pedidos de Wix.
 create table public.webhook_events (
   id         uuid primary key default gen_random_uuid(),
   provider   text not null,
@@ -259,6 +235,13 @@ create table public.webhook_events (
   error      text,
   created_at timestamptz not null default now(),
   unique (provider, event_id)
+);
+
+-- Estado de la última sincronización con Wix (lo muestra Admin → Pagos).
+create table public.sync_state (
+  key        text primary key,
+  value      jsonb,
+  updated_at timestamptz not null default now()
 );
 
 -- ---------- Progreso ----------
@@ -279,7 +262,7 @@ alter table public.lessons         enable row level security;
 alter table public.enrollments     enable row level security;
 alter table public.payments        enable row level security;
 alter table public.lesson_progress enable row level security;
-alter table public.checkouts       enable row level security;
+alter table public.sync_state      enable row level security;
 alter table public.webhook_events  enable row level security;
 
 -- Perfiles: cada quien ve el suyo; el admin ve todos.
@@ -331,7 +314,7 @@ create policy progress_delete on public.lesson_progress for delete to authentica
   using (user_id = auth.uid());
 
 -- Cobros y avisos: solo el admin los consulta (el servidor los escribe con la llave de servicio).
-create policy checkouts_admin on public.checkouts for select to authenticated using (public.is_admin());
+create policy sync_state_admin on public.sync_state for select to authenticated using (public.is_admin());
 create policy webhooks_admin on public.webhook_events for select to authenticated using (public.is_admin());
 
 -- Nadie anónimo ve nada.

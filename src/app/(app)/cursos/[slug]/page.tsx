@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo, renewHref } from "@/lib/access";
-import { openCardPortal } from "../../actions";
 import { fmtDate } from "@/lib/format";
 import { groupByModule, loadCourse } from "./data";
 
@@ -33,17 +32,14 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <p className="mt-1 text-sm text-red-900/80">
             {enrollment?.status === "revoked"
               ? "Tu acceso fue retirado. Si crees que es un error, contáctanos."
-              : "No tenemos registrado el pago de tu mensualidad vigente. En cuanto se registre tu pago, el acceso se reactiva automáticamente."}
+              : enrollment?.subscription_provider === "wix"
+                ? "No tenemos registrado el pago de tu mensualidad vigente. Si tu tarjeta fue rechazada, actualízala en tu cuenta de erikarias.com o vuelve a contratar el plan; el acceso se reactiva solo en unos minutos."
+                : "No tenemos registrado el pago de tu mensualidad vigente. En cuanto se registre tu pago, el acceso se reactiva automáticamente."}
           </p>
           {enrollment?.status === "active" && (
             <div className="mt-4 flex flex-wrap gap-2">
-              {enrollment.subscription_provider === "stripe" && (
-                <form action={openCardPortal.bind(null, enrollment.id)}>
-                  <button className="btn-primary">Actualizar tarjeta / pagar pendiente</button>
-                </form>
-              )}
               {renewHref(course) && (
-                <a href={renewHref(course)!} className={enrollment.subscription_provider === "stripe" ? "btn-secondary" : "btn-primary"}>
+                <a href={renewHref(course)!} className="btn-primary">
                   Pagar mensualidad
                 </a>
               )}

@@ -174,6 +174,12 @@ export async function deleteEnrollment(enrollmentId: string, userId: string) {
 
 // ======================= CURSOS =======================
 
+function wixPlanIds(fd: FormData) {
+  const fromChecks = fd.getAll("wix_plan_ids").map(String);
+  const fromText = String(fd.get("wix_plan_ids_text") ?? "").split(/[\s,]+/);
+  return [...new Set([...fromChecks, ...fromText].map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
+}
+
 function courseFields(fd: FormData) {
   return {
     title: str(fd, "title"),
@@ -186,10 +192,7 @@ function courseFields(fd: FormData) {
     ends_on: strOrNull(fd, "ends_on"),
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
-    price_monthly: str(fd, "price_monthly") ? Number(str(fd, "price_monthly")) : null,
-    price_full: str(fd, "price_full") ? Number(str(fd, "price_full")) : null,
-    currency: str(fd, "currency") || "MXN",
-    enrollment_open: fd.get("enrollment_open") === "on",
+    wix_plan_ids: wixPlanIds(fd),
   };
 }
 
@@ -311,4 +314,24 @@ export async function reprocessHotmart(eventRowId: string) {
     await finishWebhook(ev.id, "error", String(e instanceof Error ? e.message : e));
   }
   revalidatePath("/admin/pagos");
+}
+
+/** Botones de Admin → Pagos: revisar Wix ahora o importar todo el historial de los planes vinculados. */
+export async function runWixSync(mode: "quick" | "full") {
+  await assertAdmin();
+  const { syncWix } = await import("@/lib/wix/sync");
+  await syncWix(mode);
+  revalidatePath("/admin", "layout");
+}
+
+/** Vuelve a procesar un pedido de Wix con error (p. ej. después de vincular el plan o corregir el correo en Wix). */
+export async function reprocessWix(eventRowId: string) {
+  await assertAdmin();
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { resyncOrder } = await import("@/lib/wix/sync");
+  const { data: ev } = await createAdminClient().from("webhook_events").select("event_id, provider").eq("id", eventRowId).single();
+  if (ev?.provider === "wix" && ev.event_id.startsWith("order:")) {
+    await resyncOrder(ev.event_id.slice(6)).catch(() => undefined); // el error queda registrado en la lista
+  }
+  revalidatePath("/admin", "layout");
 }

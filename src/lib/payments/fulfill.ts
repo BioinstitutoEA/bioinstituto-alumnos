@@ -3,7 +3,6 @@ import { siteUrl } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Enrollment } from "@/lib/types";
 import { addMonths, subscriptionMarginMs, type AnyProvider } from "./config";
-import { cancelSubscription } from "./subscriptions";
 
 /** Busca al alumno por correo; si no existe, crea su cuenta y le envía la invitación. */
 export async function ensureStudent(emailRaw: string, fullName: string, phone: string | null) {
@@ -33,6 +32,8 @@ export type FulfillInput = {
   fullName?: string | null;
   phone?: string | null;
   kind: "monthly" | "full";
+  /** Mensualidades que cubre este pago (por defecto 1 si es mensual). */
+  months?: number;
   /** Id único del pago en el procesador (evita aplicarlo dos veces). */
   externalPaymentId: string;
   amount: number | null;
@@ -41,8 +42,10 @@ export type FulfillInput = {
   paidAt?: Date | null;
   /** Fin del periodo pagado según el procesador (si lo informa). */
   periodEnd?: Date | null;
+  /** Pedido de Wix o código de suscriptor de Hotmart (para identificar la mensualidad automática). */
   subscriptionId?: string | null;
-  checkoutId?: string | null;
+  /** Fin del acceso ya calculado (incluye margen). Si se da, reemplaza al cálculo por periodEnd. */
+  accessUntil?: Date | null;
   raw?: unknown;
 };
 
@@ -88,21 +91,15 @@ export async function fulfillPayment(input: FulfillInput) {
     enrollment = data;
   } else {
     const patch: Partial<Enrollment> = { status: "active" };
-    const oldSub = enrollment.subscription_id && enrollment.subscription_provider
-      ? { provider: enrollment.subscription_provider, id: enrollment.subscription_id }
-      : null;
-    const isNewSub = input.subscriptionId && (!oldSub || oldSub.id !== input.subscriptionId || oldSub.provider !== input.provider);
-    // Se reinscribió con otra suscripción, o pagó el curso completo: cancelar la suscripción anterior para no cobrar doble.
-    if (oldSub && (isNewSub || input.kind === "full")) {
-      await cancelSubscription(oldSub.provider, oldSub.id).catch((e) => console.error("cancelSubscription", e));
+    if (input.subscriptionId && input.kind === "monthly") {
+      patch.subscription_provider = input.provider;
+      patch.subscription_id = input.subscriptionId;
+    }
+    if (input.kind === "full") {
+      patch.plan = "full";
       patch.subscription_provider = null;
       patch.subscription_id = null;
     }
-    if (isNewSub) {
-      patch.subscription_provider = input.provider;
-      patch.subscription_id = input.subscriptionId!;
-    }
-    if (input.kind === "full") patch.plan = "full";
     const { data, error } = await admin.from("enrollments").update(patch).eq("id", enrollment.id).select("*").single<Enrollment>();
     if (error) throw error;
     enrollment = data;
@@ -110,33 +107,26 @@ export async function fulfillPayment(input: FulfillInput) {
 
   const paidAt = input.paidAt ?? new Date();
   const periodEnd =
-    input.kind === "monthly"
-      ? new Date((input.periodEnd ?? addMonths(paidAt, 1)).getTime() + subscriptionMarginMs())
-      : null;
+    input.kind !== "monthly"
+      ? null
+      : input.accessUntil ?? new Date((input.periodEnd ?? addMonths(paidAt, 1)).getTime() + subscriptionMarginMs());
 
   const { data: after, error: payErr } = await admin.rpc("apply_payment", {
     p_enrollment: enrollment.id,
-    p_months: input.kind === "monthly" ? 1 : 0,
+    p_months: input.kind === "monthly" ? Math.max(1, input.months ?? 1) : 0,
     p_amount: input.amount,
     p_currency: input.currency.toUpperCase(),
     p_provider: input.provider,
     p_external_id: input.externalPaymentId,
     p_raw: (input.raw ?? null) as object | null,
     p_period_end: periodEnd?.toISOString() ?? null,
+    p_paid_at: paidAt.toISOString(),
   });
   if (payErr) throw payErr;
   const final = after as Enrollment;
 
-  if (input.checkoutId) {
-    await admin
-      .from("checkouts")
-      .update({ status: "paid", user_id: userId, enrollment_id: final.id, completed_at: new Date().toISOString() })
-      .eq("id", input.checkoutId);
-  }
-
-  // Completó todas las mensualidades → acceso de por vida y se detienen los cobros.
-  if (final.paid_in_full && final.subscription_id && final.subscription_provider) {
-    await cancelSubscription(final.subscription_provider, final.subscription_id).catch((e) => console.error("cancelSubscription", e));
+  // Completó todas las mensualidades → acceso de por vida.
+  if (final.paid_in_full && final.subscription_id) {
     await admin.from("enrollments").update({ subscription_provider: null, subscription_id: null }).eq("id", final.id);
   }
 
@@ -192,24 +182,3 @@ export async function logWebhook(provider: AnyProvider, eventId: string, eventTy
 export async function finishWebhook(id: string, status: "processed" | "ignored" | "error", error?: string) {
   await createAdminClient().from("webhook_events").update({ status, error: error ?? null }).eq("id", id);
 }
-
-export async function getCheckout(id: string | null | undefined) {
-  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const { data } = await createAdminClient().from("checkouts").select("*").eq("id", id).maybeSingle();
-  return data as CheckoutRow | null;
-}
-
-export type CheckoutRow = {
-  id: string;
-  course_id: string;
-  kind: "monthly" | "full";
-  provider: "stripe" | "mercadopago" | "paypal";
-  email: string;
-  full_name: string;
-  phone: string | null;
-  amount: number;
-  currency: string;
-  status: "pending" | "paid" | "failed" | "cancelled";
-  provider_ref: string | null;
-  created_at: string;
-};

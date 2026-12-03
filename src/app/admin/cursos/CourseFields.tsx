@@ -1,6 +1,7 @@
 import type { Course } from "@/lib/types";
+import type { WixPlan } from "@/lib/wix/api";
 
-export function CourseFields({ course }: { course?: Course }) {
+export function CourseFields({ course, wixPlans }: { course?: Course; wixPlans: WixPlan[] | null }) {
   return (
     <>
       <div className="sm:col-span-2">
@@ -35,30 +36,13 @@ export function CourseFields({ course }: { course?: Course }) {
         <label className="label">Descripción completa</label>
         <textarea name="description" rows={4} defaultValue={course?.description ?? ""} className="input" />
       </div>
-      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2 sm:grid-cols-3">
-        <legend className="px-1 text-xs text-black/60">Venta en línea (dentro de la plataforma)</legend>
+      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2">
+        <legend className="px-1 text-xs text-black/60">Pagos en erikarias.com (Wix · Planes de precios)</legend>
+        <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
         <div>
-          <label className="label">Precio mensualidad</label>
-          <input type="number" step="0.01" min={0} name="price_monthly" defaultValue={course?.price_monthly ?? ""} className="input" placeholder="vacío = no se vende así" />
-        </div>
-        <div>
-          <label className="label">Precio curso completo</label>
-          <input type="number" step="0.01" min={0} name="price_full" defaultValue={course?.price_full ?? ""} className="input" placeholder="vacío = no se vende así" />
-        </div>
-        <div>
-          <label className="label">Moneda</label>
-          <select name="currency" defaultValue={course?.currency ?? "MXN"} className="input">
-            <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
-          </select>
-        </div>
-        <label className="flex items-center gap-2 text-sm sm:col-span-3">
-          <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />
-          Inscripciones abiertas (aparece en la página pública de inscripción)
-        </label>
-        <div className="sm:col-span-3">
-          <label className="label">Enlace externo para pagar (opcional)</label>
-          <input name="renew_url" type="url" defaultValue={course?.renew_url ?? ""} className="input" placeholder="Solo si quieres usar otro enlace, p. ej. Hotmart" />
-          <p className="mt-1 text-xs text-black/50">Si lo dejas vacío, al alumno con acceso vencido se le muestra la página de pago de la plataforma.</p>
+          <label className="label">Enlace para pagar / renovar</label>
+          <input name="renew_url" type="url" defaultValue={course?.renew_url ?? ""} className="input" placeholder="https://www.erikarias.com/..." />
+          <p className="mt-1 text-xs text-black/50">Página del plan en tu sitio. Se le muestra al alumno cuando su acceso vence.</p>
         </div>
       </fieldset>
       <div className="sm:col-span-2">
@@ -74,5 +58,44 @@ export function CourseFields({ course }: { course?: Course }) {
         <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Para recibir los pagos de Hotmart" />
       </div>
     </>
+  );
+}
+
+function WixPlanPicker({ selected, plans }: { selected: string[]; plans: WixPlan[] | null }) {
+  if (!plans) {
+    return (
+      <div>
+        <label className="label">IDs de planes de Wix que dan acceso (uno por línea)</label>
+        <textarea name="wix_plan_ids_text" rows={2} defaultValue={selected.join("\n")} className="input font-mono text-xs" />
+        <p className="mt-1 text-xs text-black/50">Cuando configures la API key de Wix en Netlify, aquí aparecerá la lista de tus planes para marcarlos.</p>
+      </div>
+    );
+  }
+  const known = new Set(plans.map((p) => p.id));
+  const extra = selected.filter((id) => !known.has(id));
+  return (
+    <div>
+      <span className="label">Planes de Wix que dan acceso a este curso</span>
+      <p className="mb-2 text-xs text-black/50">
+        Quien compre o pague uno de estos planes entra solo a la academia. Si el plan se cobra cada mes, cada cobro cuenta como una mensualidad.
+      </p>
+      <div className="grid gap-1 sm:grid-cols-2">
+        {plans.map((p) => (
+          <label key={p.id} className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="wix_plan_ids" value={p.id} defaultChecked={selected.includes(p.id)} className="mt-1" />
+            <span>
+              {p.name}
+              {p.visibility && p.visibility !== "PUBLIC" && <span className="text-xs text-black/40"> · oculto</span>}
+            </span>
+          </label>
+        ))}
+        {extra.map((id) => (
+          <label key={id} className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="wix_plan_ids" value={id} defaultChecked className="mt-1" />
+            <span className="font-mono text-xs">{id} <span className="text-black/40">(ya no existe en Wix)</span></span>
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
