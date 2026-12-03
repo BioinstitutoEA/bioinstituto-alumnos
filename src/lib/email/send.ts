@@ -1,26 +1,47 @@
 import "server-only";
+import nodemailer from "nodemailer";
 
 /**
- * Envío de correos con Resend (resend.com). Sin RESEND_API_KEY no se envía nada
- * (la información igual queda en la cuenta del alumno).
- * EMAIL_FROM debe ser de un dominio verificado en Resend, p. ej. "Bioinstituto <academia@bioinstitutoerikarias.com>".
+ * Envío de correos. Dos opciones (basta una):
+ *  1) SMTP de tu correo (p. ej. Gmail / Google Workspace): SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD.
+ *     Con Gmail: smtp.gmail.com, puerto 465, tu correo y una "contraseña de aplicación".
+ *  2) Resend (resend.com): RESEND_API_KEY.
+ * EMAIL_FROM es el remitente, p. ej. "Bioinstituto · Erik Arias <contacto@erikarias.com>".
+ * Sin configurar no se envía nada (la información igual queda en la cuenta del alumno).
  */
+function smtpConfigured() {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD);
+}
+
 export function emailConfigured() {
-  return !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  return !!(process.env.EMAIL_FROM && (smtpConfigured() || process.env.RESEND_API_KEY));
+}
+
+let transport: nodemailer.Transporter | null = null;
+function smtp() {
+  if (!transport) {
+    const port = Number(process.env.SMTP_PORT || 465);
+    transport = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+    });
+  }
+  return transport;
 }
 
 export async function sendEmail(to: string, subject: string, html: string) {
   if (!emailConfigured()) return { sent: false as const, reason: "sin configurar" };
+  const replyTo = process.env.EMAIL_REPLY_TO || undefined;
+  if (smtpConfigured()) {
+    await smtp().sendMail({ from: process.env.EMAIL_FROM, to, subject, html, replyTo });
+    return { sent: true as const };
+  }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM,
-      to: [to],
-      subject,
-      html,
-      ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
-    }),
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return { sent: true as const };

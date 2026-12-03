@@ -135,13 +135,10 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 4. **Authentication → URL Configuration:**
    - Site URL: `https://alumnos.bioinstitutoerikarias.com`
    - Redirect URLs: agrega `https://alumnos.bioinstitutoerikarias.com/**` y `http://localhost:3000/**`
-5. **Authentication → Email Templates:**
-   - en *Invite user* pega `supabase/email-templates/invitacion.html`;
-   - en *Reset Password* pega `supabase/email-templates/recuperar.html`.
-6. **Correo (importante antes de invitar alumnos reales):** el correo incluido en Supabase solo envía unos pocos correos por hora.
-   1. Crea una cuenta en https://resend.com y verifica el dominio `bioinstitutoerikarias.com`.
-   2. En **Authentication → Emails → SMTP Settings** pon los datos SMTP de Resend.
-   3. Remitente: `alumnos@bioinstitutoerikarias.com`.
+5. **Correo (obligatorio antes de invitar alumnos):** el correo de fábrica de Supabase solo envía unos pocos correos y no deja editar las plantillas. Usa tu Gmail (`contacto@erikarias.com`):
+   1. En tu cuenta de Google (myaccount.google.com → *Seguridad*) activa la **Verificación en 2 pasos** y crea una **Contraseña de aplicación** (nombre: "Academia"). Copia las 16 letras.
+   2. En Supabase → **Authentication → Emails → Set up SMTP**: Host `smtp.gmail.com`, Port `465`, Username `contacto@erikarias.com`, Password = la contraseña de aplicación, Sender email `contacto@erikarias.com`, Sender name `Bioinstituto · Erik Arias`.
+6. **Authentication → Emails** (ya con SMTP): en *Invite user* y *Reset Password* cambia el asunto y, en *Body → Source*, pega `supabase/email-templates/invitacion.html` y `recuperar.html`.
 7. **Tu usuario administrador:**
    1. En **Authentication → Users → Add user → Create new user**, escribe tu correo y una contraseña y marca *Auto confirm*.
    2. En **SQL Editor** ejecuta:
@@ -179,10 +176,10 @@ Pon cada valor en Netlify (*Site configuration → Environment variables*) y vue
 1. developer.paypal.com → *Apps & Credentials* → modo **Live** → *Create App* → **Client ID** y **Secret** → `PAYPAL_CLIENT_ID` y `PAYPAL_CLIENT_SECRET`.
 2. En la app → *Add Webhook*: URL `https://alumnos.bioinstitutoerikarias.com/api/webhooks/paypal`; eventos `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.SALE.COMPLETED`, `PAYMENT.SALE.REFUNDED`, `PAYMENT.SALE.REVERSED`, `CUSTOMER.DISPUTE.CREATED`; copia el **Webhook ID** → `PAYPAL_WEBHOOK_ID`.
 
-**Correo de confirmación (Resend)** — para enviar folio, lugar e indicaciones
-1. Crea una cuenta gratis en **resend.com** → *Domains → Add domain* → `bioinstitutoerikarias.com`, y agrega en tu DNS los registros que te indique (es el mismo lugar donde se configura el subdominio, paso 4).
-2. *API Keys → Create* → `RESEND_API_KEY`.
-3. `EMAIL_FROM` = `Bioinstituto <academia@bioinstitutoerikarias.com>` y, si quieres que las respuestas te lleguen, `EMAIL_REPLY_TO` = tu correo.
+**Correo de confirmación** — para enviar folio, lugar e indicaciones (usa la misma contraseña de aplicación de Gmail del paso 1.5)
+- `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `465`, `SMTP_USER` = `contacto@erikarias.com`, `SMTP_PASSWORD` = la contraseña de aplicación.
+- `EMAIL_FROM` = `Bioinstituto · Erik Arias <contacto@erikarias.com>`, `EMAIL_REPLY_TO` = `contacto@erikarias.com`.
+- Gmail permite unos 2,000 correos al día. Si algún día necesitas más, se puede cambiar a Resend (`RESEND_API_KEY`) sin tocar el código.
 Sin esto la plataforma funciona igual, pero la información solo se ve en la cuenta del alumno.
 
 **Antes de vender:** revisa y completa los textos de `src/app/legal/[slug]/page.tsx` (términos, privacidad, reembolsos).
@@ -221,7 +218,7 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 2. *API Keys → Create Key* → copia la llave → en Netlify: `ANTHROPIC_API_KEY`. **No la pegues en ningún chat.**
 3. Vuelve a publicar el sitio (Netlify → *Deploys → Trigger deploy*).
 4. En *Admin → Clon de Erik*: escribe la personalidad, sube material, pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
-5. Correo del enlace de acceso: si ya configuraste Resend, sale con el diseño de Bioinstituto. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
+5. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
 
 > Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
 
