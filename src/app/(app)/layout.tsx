@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { requireUser } from "@/lib/auth";
+import { cloneOpen } from "@/lib/clone/access";
 import { signOut } from "../(public)/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { supabase, profile } = await requireUser();
+  const showClone = profile.role === "admin" || (await cloneOpen());
 
   // Registra la última visita (como máximo cada 10 minutos).
   const last = profile.last_seen_at ? new Date(profile.last_seen_at).getTime() : 0;
@@ -19,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Brand />
           <nav className="flex flex-wrap items-center gap-1 text-sm">
             <Link href="/" className="rounded-lg px-3 py-2 hover:bg-black/5">Mis cursos</Link>
-            <Link href="/clon" className="rounded-lg px-3 py-2 hover:bg-black/5">Clon de Erik</Link>
+            {showClone && <Link href="/clon" className="rounded-lg px-3 py-2 hover:bg-black/5">Clon de Erik</Link>}
             <Link href="/cuenta" className="rounded-lg px-3 py-2 hover:bg-black/5">Mi cuenta</Link>
             {profile.role === "admin" && (
               <Link href="/admin" className="rounded-lg bg-brand-soft px-3 py-2 font-medium text-brand hover:bg-brand/10">

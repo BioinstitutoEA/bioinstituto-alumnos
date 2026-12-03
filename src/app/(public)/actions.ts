@@ -60,6 +60,8 @@ export async function signOut() {
  */
 export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise<ActionResult> {
   if (String(fd.get("website") || "")) return { ok: "Listo. Revisa tu correo." }; // trampa para bots
+  const { cloneOpen } = await import("@/lib/clone/access");
+  if (!(await cloneOpen())) return { error: "La consulta con el clon de Erik estará disponible muy pronto." };
   const email = String(fd.get("email") || "").trim().toLowerCase();
   const fullName = String(fd.get("full_name") || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Escribe un correo válido." };

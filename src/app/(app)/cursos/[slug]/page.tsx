@@ -5,6 +5,7 @@ import type { Course } from "@/lib/types";
 import { fmtDate } from "@/lib/format";
 import { ticketCode } from "@/lib/email/purchase";
 import { openCardPortal } from "../../actions";
+import { cloneOpen } from "@/lib/clone/access";
 import { groupByModule, loadCourse } from "./data";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -101,7 +102,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
-      {hasAccess && course.includes_clone && (
+      {hasAccess && course.includes_clone && (await cloneOpen()) && (
         <section className="card flex flex-col gap-3 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="h2">Clon de Erik incluido</h2>

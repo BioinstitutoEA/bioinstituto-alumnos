@@ -77,3 +77,10 @@ export async function membershipHref(settings: CloneSettings) {
   if (data.enrollment_open && (data.price_monthly || data.price_full)) return `/inscripcion/${data.slug}`;
   return null;
 }
+
+/** ¿El clon está listo y abierto al público? Mientras no, no se muestra ningún enlace para alumnos. */
+export async function cloneOpen() {
+  const { claudeConfigured } = await import("./claude");
+  if (!claudeConfigured()) return false;
+  return (await getCloneSettings()).enabled;
+}

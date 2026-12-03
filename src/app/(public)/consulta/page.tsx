@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { getSession } from "@/lib/auth";
+import { cloneOpen } from "@/lib/clone/access";
 import { requestCloneAccess } from "../actions";
 
 export const metadata = {
@@ -12,6 +13,14 @@ export const metadata = {
 export default async function CloneLandingPage() {
   const { user } = await getSession();
   if (user) redirect("/clon");
+  if (!(await cloneOpen())) {
+    return (
+      <>
+        <h1 className="h2 mb-2">Consulta con el clon de Erik</h1>
+        <p className="text-sm text-black/70">Muy pronto. Estamos preparando este espacio.</p>
+      </>
+    );
+  }
 
   return (
     <>

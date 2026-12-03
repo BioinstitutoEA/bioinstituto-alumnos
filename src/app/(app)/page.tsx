@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
+import { cloneOpen } from "@/lib/clone/access";
 import { fmtDate } from "@/lib/format";
 import type { Course, CourseLive, Enrollment } from "@/lib/types";
 
@@ -47,6 +48,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const liveBy = new Map((lives as CourseLive[] | null ?? []).map((l) => [l.course_id, l]));
 
   const firstName = profile.full_name.split(" ")[0];
+  const showClone = await cloneOpen();
 
   return (
     <div className="space-y-6">
@@ -60,6 +62,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto.</p>
       </div>
 
+      {showClone && (
       <Link href="/clon" className="card flex flex-wrap items-center justify-between gap-3 border-brand/20 bg-brand-soft hover:border-brand/40">
         <div>
           <div className="font-semibold text-brand">Consulta con el clon de Erik</div>
@@ -67,6 +70,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
         <span className="btn-primary">Abrir chat</span>
       </Link>
+      )}
 
       {rows.length === 0 && (
         <div className="card text-sm text-black/70">

@@ -5,6 +5,7 @@ import { fmtDate, money } from "@/lib/format";
 import { enabledProviders, PROVIDER_LABEL } from "@/lib/payments/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Course } from "@/lib/types";
+import { cloneOpen } from "@/lib/clone/access";
 import { startCheckout } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function EnrollPage({
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;
   const inPerson = course.modality === "in_person";
   const membership = course.modality === "membership";
+  const clone = course.includes_clone && (await cloneOpen());
   const [{ data: items }, { count: videoCount }] = membership
     ? await Promise.all([
         createAdminClient().from("membership_items").select("course:courses(title, modality)").eq("membership_id", course.id),
@@ -82,14 +84,14 @@ export default async function EnrollPage({
           )}
           {left !== null && left > 0 && left <= 10 && <li className="font-medium text-amber-700">¡Quedan {left} lugares!</li>}
           {!membership && course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
-          {course.includes_clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
+          {clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
         </ul>
         {course.description && <p className="whitespace-pre-line text-black/70">{course.description}</p>}
-        {membership && (includedCourses.length > 0 || (videoCount ?? 0) > 0 || course.includes_clone) && (
+        {membership && (includedCourses.length > 0 || (videoCount ?? 0) > 0 || clone) && (
           <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
             <h2 className="mb-2 font-semibold text-brand">Tu membresía incluye</h2>
             <ul className="list-disc space-y-1 pl-5 text-sm text-black/70">
-              {course.includes_clone && <li>Consultas ilimitadas con el clon de Erik (inteligencia artificial)</li>}
+              {clone && <li>Consultas ilimitadas con el clon de Erik (inteligencia artificial)</li>}
               {(videoCount ?? 0) > 0 && <li>{videoCount} videos exclusivos para miembros</li>}
               {includedCourses.map((t) => (
                 <li key={t}>Curso: {t}</li>
