@@ -2,7 +2,7 @@ import "server-only";
 import { fullLabel } from "./config";
 import { siteUrl } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Course } from "@/lib/types";
+import type { Coupon, Course } from "@/lib/types";
 import type { CheckoutRow } from "./fulfill";
 
 const api = () => (process.env.PAYPAL_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com");
@@ -43,11 +43,15 @@ export async function pp<T = any>(path: string, init?: RequestInit & { requestId
 const link = (links: { rel: string; href: string }[] | undefined, ...rels: string[]) =>
   links?.find((l) => rels.includes(l.rel))?.href;
 
-/** Crea (una vez) el producto y el plan mensual de PayPal para el curso; se regeneran si cambia el precio. */
-async function ensurePlan(course: Course, amount: number, currency: string) {
+/**
+ * Crea (una vez) el producto y el plan mensual de PayPal para el curso; se regeneran si cambia el precio.
+ * Con cupón, el plan rebajado se guarda en el cupón para no tocar el plan del precio normal.
+ */
+async function ensurePlan(course: Course, amount: number, currency: string, coupon: Coupon | null) {
   const cycles = course.modality === "membership" ? 0 : course.installments_total; // 0 = sin fin
   const key = `${amount.toFixed(2)}|${currency}|${cycles}`;
-  if (course.paypal_plan_id && course.paypal_plan_key === key) return course.paypal_plan_id;
+  const holder = coupon ?? course;
+  if (holder.paypal_plan_id && holder.paypal_plan_key === key) return holder.paypal_plan_id;
   const admin = createAdminClient();
 
   let productId = course.paypal_product_id;
@@ -57,12 +61,13 @@ async function ensurePlan(course: Course, amount: number, currency: string) {
       body: JSON.stringify({ name: course.title.slice(0, 127), type: "SERVICE", category: "EDUCATIONAL_AND_TEXTBOOKS" }),
     });
     productId = product.id;
+    await admin.from("courses").update({ paypal_product_id: productId }).eq("id", course.id);
   }
   const plan = await pp<{ id: string }>("/v1/billing/plans", {
     method: "POST",
     body: JSON.stringify({
       product_id: productId,
-      name: `${course.title} — mensualidad`.slice(0, 127),
+      name: `${course.title} — mensualidad${coupon ? ` (cupón ${coupon.code})` : ""}`.slice(0, 127),
       status: "ACTIVE",
       billing_cycles: [
         {
@@ -76,13 +81,14 @@ async function ensurePlan(course: Course, amount: number, currency: string) {
       payment_preferences: { auto_bill_outstanding: true, setup_fee_failure_action: "CANCEL", payment_failure_threshold: 1 },
     }),
   });
-  if (course.paypal_plan_id) {
-    await pp(`/v1/billing/plans/${course.paypal_plan_id}/deactivate`, { method: "POST" }).catch(() => {});
+  if (holder.paypal_plan_id) {
+    await pp(`/v1/billing/plans/${holder.paypal_plan_id}/deactivate`, { method: "POST" }).catch(() => {});
   }
-  await admin
-    .from("courses")
-    .update({ paypal_product_id: productId, paypal_plan_id: plan.id, paypal_plan_key: key })
-    .eq("id", course.id);
+  if (coupon) {
+    await admin.from("coupons").update({ paypal_plan_id: plan.id, paypal_plan_key: key }).eq("id", coupon.id);
+  } else {
+    await admin.from("courses").update({ paypal_plan_id: plan.id, paypal_plan_key: key }).eq("id", course.id);
+  }
   return plan.id;
 }
 
@@ -102,7 +108,7 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
           {
             reference_id: c.id,
             custom_id: c.id,
-            description: `${course.title} — ${fullLabel(course)}`.slice(0, 127),
+            description: `${course.title} — ${fullLabel(course)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`.slice(0, 127),
             amount: { currency_code: c.currency, value: amount.toFixed(2) },
           },
         ],
@@ -123,7 +129,10 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
     return { url: link(order.links, "payer-action", "approve")!, ref: order.id };
   }
 
-  const planId = await ensurePlan(course, amount, c.currency);
+  const { data: coupon } = c.coupon_id
+    ? await createAdminClient().from("coupons").select("*").eq("id", c.coupon_id).maybeSingle<Coupon>()
+    : { data: null };
+  const planId = await ensurePlan(course, amount, c.currency, coupon ?? null);
   const sub = await pp<{ id: string; links: { rel: string; href: string }[] }>("/v1/billing/subscriptions", {
     method: "POST",
     requestId: c.id,

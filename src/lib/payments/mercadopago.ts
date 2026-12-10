@@ -35,7 +35,7 @@ export async function createMpCheckout(c: CheckoutRow, course: Course) {
       method: "POST",
       idempotencyKey: c.id,
       body: JSON.stringify({
-        items: [{ id: course.id, title: `${course.title} — ${fullLabel(course)}`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
+        items: [{ id: course.id, title: `${course.title} — ${fullLabel(course)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
         payer: { email: c.email, name: c.full_name },
         external_reference: c.id,
         metadata: { checkout_id: c.id },
@@ -51,7 +51,7 @@ export async function createMpCheckout(c: CheckoutRow, course: Course) {
     method: "POST",
     idempotencyKey: c.id,
     body: JSON.stringify({
-      reason: `${course.title} — mensualidad`,
+      reason: `${course.title} — mensualidad${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`,
       external_reference: c.id,
       payer_email: c.email,
       back_url: success,

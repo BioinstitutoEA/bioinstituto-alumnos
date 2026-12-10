@@ -25,6 +25,7 @@ import {
   updateModule,
 } from "../salon-actions";
 import { MaterialUploader } from "./MaterialUploader";
+import { CouponsTab } from "./CouponsTab";
 
 type Enr = Enrollment & { profile: Pick<Profile, "id" | "full_name" | "email" | "phone"> };
 
@@ -32,6 +33,7 @@ const TABS = [
   { key: "salon", label: "Salón del curso" },
   { key: "venta", label: "Página de venta" },
   { key: "datos", label: "Datos y precios" },
+  { key: "cupones", label: "Cupones" },
   { key: "inscritos", label: "Inscritos" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -429,6 +431,9 @@ export default async function CourseAdminPage({ params, searchParams }: { params
           </ActionForm>
         </section>
       )}
+
+      {/* ============================ CUPONES ============================ */}
+      {tab === "cupones" && <CouponsTab course={course} />}
 
       {/* ============================ INSCRITOS ============================ */}
       {tab === "inscritos" && (

@@ -1,7 +1,7 @@
 /** Cobro dentro de la plataforma. */
 export type PayProvider = "stripe" | "mercadopago" | "paypal";
 /** Todos los orígenes que aplican pagos solos (cobro propio + Wix + Hotmart). */
-export type AnyProvider = PayProvider | "wix" | "hotmart";
+export type AnyProvider = PayProvider | "wix" | "hotmart" | "cupon";
 
 export const PROVIDER_LABEL: Record<string, string> = {
   stripe: "Tarjeta / Apple Pay / Google Pay",
@@ -9,6 +9,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   paypal: "PayPal",
   wix: "Wix (erikarias.com)",
   hotmart: "Hotmart",
+  cupon: "Cupón 100 %",
   manual: "Manual",
   transferencia: "Transferencia",
   efectivo: "Efectivo",

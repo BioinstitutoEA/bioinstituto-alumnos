@@ -7,9 +7,20 @@ import { createMpCheckout } from "@/lib/payments/mercadopago";
 import { createPaypalCheckout } from "@/lib/payments/paypal";
 import { createStripeCheckout } from "@/lib/payments/stripe";
 import type { CheckoutRow } from "@/lib/payments/fulfill";
-import type { ActionResult, Course } from "@/lib/types";
+import { applyPercent, couponKindError, findCoupon } from "@/lib/payments/coupons";
+import type { ActionResult, Coupon, Course } from "@/lib/types";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+export type CouponPreview = { code: string; percent: number; appliesTo: Coupon["applies_to"] } | { error: string };
+
+/** Revisa el cupón desde la página de pago para mostrar el precio con descuento. */
+export async function previewCoupon(courseId: string, rawCode: string): Promise<CouponPreview> {
+  if (!/^[0-9a-f-]{36}$/i.test(courseId)) return { error: "Curso no válido." };
+  const found = await findCoupon(courseId, String(rawCode ?? ""));
+  if ("error" in found) return found;
+  return { code: found.coupon.code, percent: found.coupon.percent, appliesTo: found.coupon.applies_to };
+}
 
 /** Registra el intento de compra y manda al alumno a la página de pago del procesador elegido. */
 export async function startCheckout(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -19,9 +30,10 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   const full_name = str(fd, "full_name");
   const phone = str(fd, "phone") || null;
 
+  const couponCode = str(fd, "coupon");
+
   if (!full_name) return { error: "Escribe tu nombre completo." };
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Escribe un correo válido. Ahí recibirás tu acceso." };
-  if (!enabledProviders().includes(provider)) return { error: "Elige una forma de pago." };
   if (fd.get("accept") !== "on") return { error: "Debes aceptar los términos y condiciones." };
 
   const admin = createAdminClient();
@@ -39,12 +51,58 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
     if ((taken ?? 0) >= course.capacity) return { error: "Lo sentimos, el cupo está lleno." };
   }
 
-  const amount = kind === "full" ? course.price_full : course.price_monthly;
-  if (!amount || amount <= 0) return { error: "Esta opción de pago no está disponible para este curso." };
+  const listAmount = kind === "full" ? course.price_full : course.price_monthly;
+  if (!listAmount || listAmount <= 0) return { error: "Esta opción de pago no está disponible para este curso." };
+
+  // Cupón de descuento (se vuelve a validar aquí aunque la página ya lo haya revisado).
+  let coupon: Coupon | null = null;
+  if (couponCode) {
+    const found = await findCoupon(course.id, couponCode);
+    if ("error" in found) return { error: found.error };
+    const kindError = couponKindError(found.coupon, kind);
+    if (kindError) return { error: kindError };
+    coupon = found.coupon;
+  }
+  const amount = coupon ? applyPercent(Number(listAmount), coupon.percent) : Number(listAmount);
+  const couponFields = coupon ? { coupon_id: coupon.id, coupon_code: coupon.code, list_amount: listAmount } : {};
+
+  // Cupón del 100 %: se inscribe sin pasar por el cobro.
+  if (amount <= 0) {
+    const { data: free, error: freeErr } = await admin
+      .from("checkouts")
+      .insert({ course_id: course.id, kind: "full", provider: "cupon", email, full_name, phone, amount: 0, currency: course.currency, ...couponFields })
+      .select("*")
+      .single<CheckoutRow>();
+    if (freeErr || !free) return { error: "No se pudo completar la inscripción. Intenta de nuevo." };
+    try {
+      const { fulfillPayment } = await import("@/lib/payments/fulfill");
+      await fulfillPayment({
+        provider: "cupon",
+        courseId: course.id,
+        email,
+        fullName: full_name,
+        phone,
+        kind: "full",
+        externalPaymentId: `cupon-${free.id}`,
+        amount: 0,
+        currency: course.currency,
+        checkoutId: free.id,
+        raw: { coupon: coupon?.code },
+      });
+    } catch (e) {
+      console.error("startCheckout cupón 100%", e);
+      await admin.from("checkouts").update({ status: "failed" }).eq("id", free.id);
+      return { error: "No se pudo completar la inscripción. Intenta de nuevo o escríbenos." };
+    }
+    redirect(`/inscripcion/gracias?c=${free.id}`);
+  }
+
+  if (!enabledProviders().includes(provider)) return { error: "Elige una forma de pago." };
+  if (amount < (course.currency.toUpperCase() === "MXN" ? 10 : 1)) return { error: "El monto con descuento es demasiado bajo para cobrarse en línea. Escríbenos." };
 
   const { data: checkout, error } = await admin
     .from("checkouts")
-    .insert({ course_id: course.id, kind, provider, email, full_name, phone, amount, currency: course.currency })
+    .insert({ course_id: course.id, kind, provider, email, full_name, phone, amount, currency: course.currency, ...couponFields })
     .select("*")
     .single<CheckoutRow>();
   if (error || !checkout) return { error: "No se pudo iniciar el pago. Intenta de nuevo." };

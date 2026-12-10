@@ -223,7 +223,7 @@ export type CheckoutRow = {
   id: string;
   course_id: string;
   kind: "monthly" | "full";
-  provider: "stripe" | "mercadopago" | "paypal";
+  provider: "stripe" | "mercadopago" | "paypal" | "cupon";
   email: string;
   full_name: string;
   phone: string | null;
@@ -235,4 +235,8 @@ export type CheckoutRow = {
   enrollment_id: string | null;
   created_at: string;
   completed_at: string | null;
+  coupon_id: string | null;
+  coupon_code: string | null;
+  /** Precio sin descuento (si se usó cupón). */
+  list_amount: number | null;
 };

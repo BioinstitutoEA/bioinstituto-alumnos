@@ -188,3 +188,18 @@ export interface CourseMaterial {
   position: number;
   created_at: string;
 }
+
+/** Cupón de descuento en porcentaje de un curso o evento. */
+export interface Coupon {
+  id: string;
+  course_id: string;
+  code: string;
+  percent: number;
+  applies_to: "all" | "full" | "monthly";
+  max_uses: number | null;
+  expires_at: string | null;
+  active: boolean;
+  paypal_plan_id: string | null;
+  paypal_plan_key: string | null;
+  created_at: string;
+}

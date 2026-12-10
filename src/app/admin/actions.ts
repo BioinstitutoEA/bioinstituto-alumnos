@@ -222,9 +222,21 @@ export async function createCourse(_: ActionResult, fd: FormData): Promise<Actio
   const fields = courseFields(fd);
   if (!fields.title) return { error: "Escribe el nombre del curso." };
   const slug = slugify(str(fd, "slug") || fields.title);
+  // Cupón opcional que se crea junto con el curso.
+  let coupon = null;
+  if (str(fd, "coupon_code")) {
+    const { couponFromForm } = await import("@/lib/payments/coupons");
+    const parsed = couponFromForm(fd, endOfDayInTz, "coupon_");
+    if ("error" in parsed) return { error: `Cupón: ${parsed.error}` };
+    coupon = parsed.row;
+  }
   const { data, error } = await supabase.from("courses").insert({ ...fields, slug }).select("id").single();
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
   await syncMembershipItems(supabase, data.id, fd, fields.modality === "membership");
+  if (coupon) {
+    const { error: cErr } = await supabase.from("coupons").insert({ course_id: data.id, ...coupon });
+    if (cErr) console.error("createCourse cupón", cErr.message);
+  }
   // Taller o curso en vivo: crear su reunión de Zoom de una vez (si Zoom está conectado).
   if (fields.modality === "live") {
     const { zoomConfigured } = await import("@/lib/zoom");

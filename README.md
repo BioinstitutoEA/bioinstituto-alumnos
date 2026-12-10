@@ -131,6 +131,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 2. **SQL Editor → New query:** pega todo el contenido de `supabase/migrations/0001_init.sql` y pulsa **Run**.
    Luego, en otra consulta nueva, pega `supabase/migrations/0002_grants.sql` y pulsa **Run**. Da los permisos sobre las tablas, que los proyectos nuevos de Supabase ya no ponen solos.
    Por último, en otra consulta nueva, pega `supabase/migrations/0003_salon.sql` y pulsa **Run**. Crea módulos, materiales, bienvenidas, página de venta y los espacios de archivos (`publico` y `materiales`). Se puede volver a correr sin problema.
+   Y en otra consulta nueva, `supabase/migrations/0004_cupones.sql`: cupones de descuento.
 3. **Authentication → Sign In / Providers:**
    - desactiva **"Allow new users to sign up"** (solo tú das de alta alumnos);
    - deja *Email* activado.

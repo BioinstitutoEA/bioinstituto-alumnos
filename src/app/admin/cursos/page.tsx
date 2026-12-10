@@ -8,6 +8,7 @@ import type { Course } from "@/lib/types";
 import { createCourse } from "../actions";
 import { loadWixPlansSafe } from "@/lib/wix/api";
 import { CourseFields } from "./CourseFields";
+import { CouponFields } from "./CouponFields";
 
 export const metadata = { title: "Cursos" };
 
@@ -29,6 +30,13 @@ export default async function CoursesPage() {
         <summary className="h2 text-brand">+ Crear curso, evento o membresía</summary>
         <ActionForm action={createCourse} className="mt-4 grid gap-3 sm:grid-cols-2">
           <CourseFields wixPlans={wixPlans} allCourses={rows} />
+          <details className="rounded-lg border border-black/10 p-3 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-medium">Cupón de descuento (opcional)</summary>
+            <p className="my-2 text-xs text-black/50">
+              Si escribes un código, el cupón se crea junto con el curso. Después puedes agregar más en la pestaña “Cupones”.
+            </p>
+            <CouponFields prefix="coupon_" required={false} />
+          </details>
           <div className="sm:col-span-2">
             <button className="btn-primary">Crear curso</button>
           </div>

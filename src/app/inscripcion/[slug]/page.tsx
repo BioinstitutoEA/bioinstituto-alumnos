@@ -8,6 +8,7 @@ import type { Course } from "@/lib/types";
 import { cloneOpen } from "@/lib/clone/access";
 import { BlocksView } from "@/components/BlocksView";
 import { startCheckout } from "../actions";
+import { CheckoutOptions } from "./CheckoutOptions";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,10 @@ export default async function EnrollPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ cancelado?: string }>;
+  searchParams: Promise<{ cancelado?: string; cupon?: string }>;
 }) {
   const { slug } = await params;
-  const { cancelado } = await searchParams;
+  const { cancelado, cupon } = await searchParams;
   const course = await getCourse(slug);
   if (!course || (!course.price_monthly && !course.price_full)) notFound();
   const { profile } = await getSession();
@@ -129,37 +130,16 @@ export default async function EnrollPage({
           <p className="text-sm text-black/60">Los pagos en línea aún no están configurados.</p>
         ) : (
           <ActionForm action={startCheckout.bind(null, course.id)} className="space-y-4">
-            <fieldset className="space-y-2">
-              <legend className="label">Forma de inscripción</legend>
-              {course.price_monthly && (
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-black/10 p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
-                  <input type="radio" name="kind" value="monthly" defaultChecked className="mt-1" />
-                  <span>
-                    <span className="block font-medium">{money(course.price_monthly, course.currency)} al mes</span>
-                    <span className="block text-xs text-black/60">
-                      {membership
-                        ? "Se cobra automáticamente cada mes. Puedes cancelar cuando quieras desde Mi cuenta y conservas el acceso hasta el fin del mes pagado."
-                        : `Se cobra automáticamente cada mes${course.installments_total > 1 ? ` (${course.installments_total} pagos)` : ""}. Si un pago no se realiza, el acceso se suspende hasta pagar.`}
-                    </span>
-                  </span>
-                </label>
-              )}
-              {course.price_full && (
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-black/10 p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
-                  <input type="radio" name="kind" value="full" defaultChecked={!course.price_monthly} className="mt-1" />
-                  <span>
-                    <span className="block font-medium">{money(course.price_full, course.currency)} {inPerson ? "" : membership ? "por un año" : "pago único"}</span>
-                    <span className="block text-xs text-black/60">
-                      {inPerson
-                        ? "Boleto de acceso al evento."
-                        : membership
-                          ? "Un solo pago por 12 meses de membresía. No se renueva solo."
-                          : "Curso completo con acceso de por vida a las grabaciones."}
-                    </span>
-                  </span>
-                </label>
-              )}
-            </fieldset>
+            <CheckoutOptions
+              courseId={course.id}
+              currency={course.currency}
+              priceMonthly={course.price_monthly}
+              priceFull={course.price_full}
+              installmentsTotal={course.installments_total}
+              inPerson={inPerson}
+              membership={membership}
+              initialCode={cupon?.slice(0, 30)}
+            />
             <div>
               <label className="label" htmlFor="full_name">Nombre completo</label>
               <input className="input" id="full_name" name="full_name" defaultValue={profile?.full_name ?? ""} required />

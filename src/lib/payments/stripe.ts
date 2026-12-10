@@ -17,7 +17,7 @@ export function stripe() {
  */
 export async function createStripeCheckout(c: CheckoutRow, course: Course) {
   const base = siteUrl();
-  const metadata = { checkout_id: c.id, course_id: course.id, kind: c.kind };
+  const metadata = { checkout_id: c.id, course_id: course.id, kind: c.kind, ...(c.coupon_code ? { coupon: c.coupon_code } : {}) };
   const monthly = c.kind === "monthly";
   const session = await stripe().checkout.sessions.create({
     mode: monthly ? "subscription" : "payment",
@@ -30,7 +30,9 @@ export async function createStripeCheckout(c: CheckoutRow, course: Course) {
         price_data: {
           currency: c.currency.toLowerCase(),
           unit_amount: Math.round(Number(c.amount) * 100),
-          product_data: { name: `${course.title} — ${monthly ? "mensualidad" : fullLabel(course)}` },
+          product_data: {
+            name: `${course.title} — ${monthly ? "mensualidad" : fullLabel(course)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`,
+          },
           ...(monthly ? { recurring: { interval: "month" as const } } : {}),
         },
       },
