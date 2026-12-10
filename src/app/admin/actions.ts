@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertAdmin, siteUrl } from "@/lib/auth";
-import { endOfDayInTz, localDateTimeInTz, slugify } from "@/lib/format";
+import { endOfDayInTz, localDateTimeInTz, slugify, toDateTimeInput } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult, Modality, Plan } from "@/lib/types";
 import { parseLessonLines, parseYouTubeId } from "@/lib/youtube";
@@ -183,9 +183,6 @@ function wixPlanIds(fd: FormData) {
 function courseFields(fd: FormData) {
   return {
     title: str(fd, "title"),
-    short_description: strOrNull(fd, "short_description"),
-    description: strOrNull(fd, "description"),
-    cover_url: strOrNull(fd, "cover_url"),
     modality: (["recorded", "in_person", "membership"].includes(str(fd, "modality")) ? str(fd, "modality") : "live") as Modality,
     includes_clone: fd.get("includes_clone") === "on",
     installments_total: Math.max(1, Number(str(fd, "installments_total") || 1)),
@@ -202,6 +199,10 @@ function courseFields(fd: FormData) {
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
     wix_plan_ids: wixPlanIds(fd),
+    // Estos campos se editan en "Página de venta"; aquí solo se guardan si vienen en el formulario.
+    ...(fd.has("short_description") ? { short_description: strOrNull(fd, "short_description") } : {}),
+    ...(fd.has("description") ? { description: strOrNull(fd, "description") } : {}),
+    ...(fd.has("cover_url") ? { cover_url: strOrNull(fd, "cover_url") } : {}),
   };
 }
 
@@ -224,16 +225,33 @@ export async function createCourse(_: ActionResult, fd: FormData): Promise<Actio
   const { data, error } = await supabase.from("courses").insert({ ...fields, slug }).select("id").single();
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
   await syncMembershipItems(supabase, data.id, fd, fields.modality === "membership");
-  redirect(`/admin/cursos/${data.id}`);
+  // Taller o curso en vivo: crear su reunión de Zoom de una vez (si Zoom está conectado).
+  if (fields.modality === "live") {
+    const { zoomConfigured } = await import("@/lib/zoom");
+    if (zoomConfigured()) {
+      const { createCourseZoom } = await import("./cursos/salon-actions");
+      const r = await createCourseZoom(data.id);
+      if (r?.error) console.error("createCourse zoom", r.error);
+    }
+  }
+  redirect(`/admin/cursos/${data.id}?tab=salon`);
 }
 
 export async function updateCourse(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
   const { supabase } = await assertAdmin();
   const fields = courseFields(fd);
   if (!fields.title) return { error: "Escribe el nombre del curso." };
+  // Si cambió la fecha de inicio, el recordatorio se vuelve a enviar 24 h antes de la nueva fecha.
+  const { data: old } = await supabase.from("courses").select("event_starts_at").eq("id", courseId).single();
+  const dateChanged = toDateTimeInput(old?.event_starts_at) !== str(fd, "event_starts_at");
   const { error } = await supabase
     .from("courses")
-    .update({ ...fields, slug: slugify(str(fd, "slug") || fields.title), published: fd.get("published") === "on" })
+    .update({
+      ...fields,
+      slug: slugify(str(fd, "slug") || fields.title),
+      published: fd.get("published") === "on",
+      ...(dateChanged ? { reminder_sent_at: null } : {}),
+    })
     .eq("id", courseId);
   if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
   const itemsError = await syncMembershipItems(supabase, courseId, fd, fields.modality === "membership");
@@ -305,6 +323,13 @@ export async function updateLive(courseId: string, _: ActionResult, fd: FormData
   return { ok: "Datos de Zoom guardados." };
 }
 
+/** Devuelve el id del módulo solo si pertenece a este curso. */
+async function moduleOfCourse(supabase: Awaited<ReturnType<typeof assertAdmin>>["supabase"], courseId: string, moduleId: string) {
+  if (!moduleId) return null;
+  const { data } = await supabase.from("course_modules").select("id").eq("id", moduleId).eq("course_id", courseId).maybeSingle();
+  return data?.id ?? null;
+}
+
 export async function addLessons(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
   const { supabase } = await assertAdmin();
   const parsed = parseLessonLines(str(fd, "lines"));
@@ -323,11 +348,11 @@ export async function addLessons(courseId: string, _: ActionResult, fd: FormData
   let pos = (last?.position ?? 0) + 1;
   let n = (count ?? 0) + 1;
 
-  const moduleName = strOrNull(fd, "module");
+  const module_id = await moduleOfCourse(supabase, courseId, str(fd, "module_id"));
   const recorded_on = strOrNull(fd, "recorded_on");
   const rows = parsed.map((p) => ({
     course_id: courseId,
-    module: moduleName,
+    module_id,
     recorded_on,
     title: p.title || `Clase ${n++}`,
     youtube_id: p.youtubeId!,
@@ -347,7 +372,7 @@ export async function updateLesson(lessonId: string, courseId: string, _: Action
     .from("lessons")
     .update({
       title: str(fd, "title"),
-      module: strOrNull(fd, "module"),
+      module_id: await moduleOfCourse(supabase, courseId, str(fd, "module_id")),
       description: strOrNull(fd, "description"),
       recorded_on: strOrNull(fd, "recorded_on"),
       position: Number(str(fd, "position") || 0),

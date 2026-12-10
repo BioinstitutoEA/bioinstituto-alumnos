@@ -13,7 +13,7 @@ export default async function NewPasswordPage() {
     <main className="grid min-h-screen place-items-center bg-gradient-to-br from-brand-dark via-brand to-accent px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex justify-center">
-          <Brand light />
+          <Brand full />
         </div>
         <div className="card p-6">
           <h1 className="h2 mb-1">Crea tu contraseña</h1>

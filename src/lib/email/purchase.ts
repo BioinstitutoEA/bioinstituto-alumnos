@@ -35,7 +35,7 @@ export async function buildPurchaseEmail(enrollmentId: string, opts: { update?: 
   const hello = `<p>Hola ${esc(profile.full_name?.split(" ")[0] || "")},</p>`;
   const url = `${siteUrl()}/cursos/${course.slug}`;
   const btn = (href: string, text: string) =>
-    `<p style="margin:20px 0"><a href="${href}" style="background:#0e5e6f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(text)}</a></p>`;
+    `<p style="margin:20px 0"><a href="${href}" style="background:#1f2d6b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(text)}</a></p>`;
 
   if (course.modality === "in_person") {
     const { data: v } = await admin.from("course_venue").select("*").eq("course_id", course.id).maybeSingle<CourseVenue>();

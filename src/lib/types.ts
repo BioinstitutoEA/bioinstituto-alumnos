@@ -1,3 +1,5 @@
+import type { Block } from "./blocks";
+
 export type Role = "student" | "admin";
 export type Modality = "live" | "recorded" | "in_person" | "membership";
 export type Plan = "monthly" | "full" | "scholarship" | "courtesy";
@@ -42,6 +44,9 @@ export interface Course {
   paypal_plan_key: string | null;
   published: boolean;
   created_at: string;
+  sales_blocks: Block[];
+  welcome_blocks: Block[];
+  reminder_sent_at: string | null;
 }
 
 export interface CourseVenue {
@@ -65,6 +70,7 @@ export interface Lesson {
   id: string;
   course_id: string;
   module: string | null;
+  module_id: string | null;
   title: string;
   description: string | null;
   youtube_id: string;
@@ -151,5 +157,34 @@ export interface CloneMessage {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  created_at: string;
+}
+
+// ---------- Salón del curso ----------
+export interface CourseModule {
+  id: string;
+  course_id: string;
+  title: string;
+  starts_at: string | null;
+  content_blocks: Block[];
+  zoom_url: string | null;
+  zoom_passcode: string | null;
+  position: number;
+  reminder_sent_at: string | null;
+  created_at: string;
+}
+
+export interface CourseMaterial {
+  id: string;
+  course_id: string;
+  module_id: string | null;
+  title: string;
+  description: string | null;
+  file_path: string;
+  file_name: string;
+  file_size: number | null;
+  mime_type: string | null;
+  visible_from: string | null;
+  position: number;
   created_at: string;
 }

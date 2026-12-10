@@ -6,6 +6,7 @@ import { enabledProviders, PROVIDER_LABEL } from "@/lib/payments/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Course } from "@/lib/types";
 import { cloneOpen } from "@/lib/clone/access";
+import { BlocksView } from "@/components/BlocksView";
 import { startCheckout } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -52,14 +53,23 @@ export default async function EnrollPage({
     : [{ data: null }, { count: 0 }];
   const includedCourses = ((items ?? []) as unknown as { course: { title: string } | null }[]).map((i) => i.course?.title).filter(Boolean) as string[];
 
+  const canBuy = left !== 0 && providers.length > 0;
+  const fromPrice = course.price_monthly
+    ? `${money(course.price_monthly, course.currency)} al mes`
+    : course.price_full
+      ? money(course.price_full, course.currency)
+      : null;
+
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_420px]">
-      <section className="space-y-4">
-        <div
-          className="h-48 rounded-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
-          style={course.cover_url ? { backgroundImage: `url(${course.cover_url})` } : undefined}
-        />
-        <h1 className="h1">{course.title}</h1>
+    <div className="grid gap-8 pb-24 lg:grid-cols-[1fr_400px] lg:pb-0">
+      <section className="min-w-0 space-y-5">
+        {course.cover_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={course.cover_url} alt="" className="aspect-[16/8] w-full rounded-2xl object-cover shadow-sm" />
+        ) : (
+          <div className="aspect-[16/6] w-full rounded-2xl bg-gradient-to-br from-brand-dark via-brand to-accent" />
+        )}
+        <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{course.title}</h1>
         {course.short_description && <p className="text-lg text-black/70">{course.short_description}</p>}
         <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-black/60">
           <li>
@@ -86,7 +96,11 @@ export default async function EnrollPage({
           {!membership && course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
           {clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
         </ul>
-        {course.description && <p className="whitespace-pre-line text-black/70">{course.description}</p>}
+        {course.sales_blocks?.length ? (
+          <BlocksView blocks={course.sales_blocks} className="pt-2" />
+        ) : (
+          course.description && <p className="whitespace-pre-line text-black/70">{course.description}</p>
+        )}
         {membership && (includedCourses.length > 0 || (videoCount ?? 0) > 0 || clone) && (
           <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
             <h2 className="mb-2 font-semibold text-brand">Tu membresía incluye</h2>
@@ -106,7 +120,7 @@ export default async function EnrollPage({
         )}
       </section>
 
-      <aside className="card h-fit space-y-4 lg:sticky lg:top-4">
+      <aside id="pagar" className="card h-fit scroll-mt-4 space-y-4 lg:sticky lg:top-4">
         <h2 className="h2">{inPerson ? "Reserva tu lugar" : membership ? "Hazte miembro" : "Inscríbete"}</h2>
         {cancelado && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El pago no se completó. Puedes intentarlo de nuevo.</p>}
         {left === 0 ? (
@@ -179,6 +193,20 @@ export default async function EnrollPage({
           </ActionForm>
         )}
       </aside>
+
+      {canBuy && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-black/10 bg-white/95 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <div className="min-w-0 text-sm">
+              <div className="truncate font-semibold">{course.title}</div>
+              {fromPrice && <div className="text-black/60">{course.price_monthly && course.price_full ? `Desde ${fromPrice}` : fromPrice}</div>}
+            </div>
+            <a href="#pagar" className="btn-primary shrink-0 px-5 py-3">
+              {inPerson ? "Reservar" : membership ? "Unirme" : "Inscribirme"}
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

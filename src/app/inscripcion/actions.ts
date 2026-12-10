@@ -62,3 +62,20 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   }
   redirect(url);
 }
+
+/** Crear la contraseña en la página de "pago confirmado" (solo cuentas nuevas; ver firstPasswordAccount). */
+export async function setFirstPassword(checkoutId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const password = String(fd.get("password") ?? "");
+  if (password.length < 8) return { error: "La contraseña debe tener al menos 8 caracteres." };
+  if (password !== String(fd.get("confirm") ?? "")) return { error: "Las contraseñas no coinciden." };
+  const { firstPasswordAccount } = await import("@/lib/payments/first-password");
+  const acc = await firstPasswordAccount(checkoutId);
+  if (!acc) return { error: "Tu cuenta ya tiene contraseña. Entra con tu correo o usa “Olvidé mi contraseña”." };
+  const { error } = await createAdminClient().auth.admin.updateUserById(acc.userId, { password, email_confirm: true });
+  if (error) return { error: "No se pudo guardar la contraseña. Intenta de nuevo." };
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const { error: e2 } = await supabase.auth.signInWithPassword({ email: acc.email, password });
+  if (e2) redirect("/login");
+  redirect("/?bienvenida=1");
+}

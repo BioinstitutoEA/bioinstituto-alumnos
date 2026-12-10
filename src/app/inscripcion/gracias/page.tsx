@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { ActionForm } from "@/components/ActionForm";
 import { getCheckout } from "@/lib/payments/fulfill";
+import { firstPasswordAccount } from "@/lib/payments/first-password";
+import { setFirstPassword } from "../actions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata = { title: "Gracias por tu inscripción" };
@@ -23,6 +26,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
   }
   const { data: course } = await createAdminClient().from("courses").select("title, modality").eq("id", checkout.course_id).single();
   const paid = checkout.status === "paid";
+  const newAccount = paid ? await firstPasswordAccount(checkout.id) : null;
 
   return (
     <div className="card mx-auto max-w-lg space-y-3 text-center">
@@ -36,13 +40,31 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
           course?.modality === "in_person" ? (
             <>Tu lugar en <strong>{course?.title}</strong> está reservado. Te enviamos tu folio, la dirección y las indicaciones a <strong>{maskEmail(checkout.email)}</strong>. También los verás en tu cuenta.</>
           ) : (
-            <>Ya tienes acceso a <strong>{course?.title}</strong>. Si es tu primera vez, te enviamos un correo a <strong>{maskEmail(checkout.email)}</strong> para crear tu contraseña.</>
+            newAccount ? (
+              <>Ya tienes acceso a <strong>{course?.title}</strong>. Crea tu contraseña para entrar ahora mismo. Tu usuario es tu correo: <strong>{maskEmail(checkout.email)}</strong>.</>
+            ) : (
+              <>Ya tienes acceso a <strong>{course?.title}</strong>. Entra con tu correo <strong>{maskEmail(checkout.email)}</strong>. Si es tu primera vez, revisa tu correo para crear tu contraseña.</>
+            )
           )
         ) : (
           <>Esto suele tardar unos segundos. Si pagaste en efectivo (OXXO) o por transferencia, tu acceso se activa cuando se acredite el pago y te avisaremos por correo a <strong>{maskEmail(checkout.email)}</strong>.</>
         )}
       </p>
-      {paid && <Link href="/login" className="btn-primary">Entrar a la plataforma</Link>}
+      {paid && newAccount && (
+        <ActionForm action={setFirstPassword.bind(null, checkout.id)} className="mx-auto max-w-sm space-y-3 text-left">
+          <div>
+            <label className="label" htmlFor="password">Crea tu contraseña</label>
+            <input className="input" id="password" name="password" type="password" minLength={8} autoComplete="new-password" required />
+          </div>
+          <div>
+            <label className="label" htmlFor="confirm">Repítela</label>
+            <input className="input" id="confirm" name="confirm" type="password" minLength={8} autoComplete="new-password" required />
+          </div>
+          <button className="btn-primary w-full py-3 text-base">Guardar y entrar a mi curso</button>
+          <p className="text-center text-xs text-black/50">Mínimo 8 caracteres. También te enviamos un correo por si prefieres hacerlo después.</p>
+        </ActionForm>
+      )}
+      {paid && !newAccount && <Link href="/login" className="btn-primary">Entrar a la plataforma</Link>}
     </div>
   );
 }

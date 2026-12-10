@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
+import { BlocksView } from "@/components/BlocksView";
+import type { Block } from "@/lib/blocks";
 import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { cloneOpen } from "@/lib/clone/access";
@@ -39,10 +41,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     return true;
   });
   const membershipTitle = new Map(activeMemberships.map((r) => [r.course_id, r.course.title]));
-  const [{ data: lessons }, { data: progress }, { data: lives }] = await Promise.all([
+  const [{ data: lessons }, { data: progress }, { data: lives }, { data: site }] = await Promise.all([
     supabase.from("lessons").select("id, course_id").in("course_id", activeIds),
     supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
     supabase.from("course_live").select("*").in("course_id", activeIds),
+    supabase.from("site_settings").select("welcome_blocks").eq("id", 1).maybeSingle<{ welcome_blocks: Block[] }>(),
   ]);
   const done = new Set((progress ?? []).map((p) => p.lesson_id));
   const liveBy = new Map((lives as CourseLive[] | null ?? []).map((l) => [l.course_id, l]));
@@ -61,6 +64,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <h1 className="h1">Hola{firstName ? `, ${firstName}` : ""}</h1>
         <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto.</p>
       </div>
+
+      {(site?.welcome_blocks?.length ?? 0) > 0 && (
+        <section className="card">
+          <BlocksView blocks={site!.welcome_blocks} />
+        </section>
+      )}
 
       {showClone && (
       <Link href="/clon" className="card flex flex-wrap items-center justify-between gap-3 border-brand/20 bg-brand-soft hover:border-brand/40">

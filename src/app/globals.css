@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   PALETA DE MARCA — PROVISIONAL.
-   Cambia estos valores por los colores de bioinstitutoerikarias.com.
+   PALETA DE MARCA — Bioinstituto Erik Arias (azul marino del logo + violeta del árbol).
    ===================================================================== */
 @theme {
-  --color-brand: #0e5e6f;        /* color principal (botones, encabezados) */
-  --color-brand-dark: #083f4b;   /* hover / barra superior */
-  --color-brand-soft: #e7f1f3;   /* fondos suaves */
-  --color-accent: #2fa58b;       /* acentos, "acceso de por vida" */
-  --color-ink: #1b2428;          /* texto */
-  --color-paper: #f6f8f9;        /* fondo de página */
+  --color-brand: #1f2d6b;        /* color principal (botones, encabezados) */
+  --color-brand-dark: #141d47;   /* hover / barra superior */
+  --color-brand-soft: #eef1fa;   /* fondos suaves */
+  --color-accent: #7a3fd6;       /* acentos (violeta del logo) */
+  --color-gold: #d4a23a;         /* dorado del árbol (detalles) */
+  --color-ink: #1b2140;          /* texto */
+  --color-paper: #f6f7fb;        /* fondo de página */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 

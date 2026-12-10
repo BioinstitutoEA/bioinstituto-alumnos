@@ -97,7 +97,7 @@ export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise
       layout(
         `Hola, ${fullName.split(" ")[0]}`,
         `<p>Da clic en el botón para entrar a tu consulta con el clon de Erik Arias.</p>
-<p style="margin:24px 0"><a href="${esc(url)}" style="background:#0e5e6f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Entrar a mi consulta</a></p>
+<p style="margin:24px 0"><a href="${esc(url)}" style="background:#1f2d6b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Entrar a mi consulta</a></p>
 <p style="font-size:13px;color:#6b7a7e">El enlace funciona una sola vez y vence en una hora. Si tú no lo pediste, ignora este correo.</p>`,
       ),
     ).catch((e) => {

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
-import type { Course } from "@/lib/types";
+import type { Course, CourseMaterial, Lesson } from "@/lib/types";
+import { BlocksView } from "@/components/BlocksView";
 import { fmtDate } from "@/lib/format";
 import { ticketCode } from "@/lib/email/purchase";
 import { openCardPortal } from "../../actions";
 import { cloneOpen } from "@/lib/clone/access";
-import { groupByModule, loadCourse } from "./data";
+import { loadCourse } from "./data";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -16,7 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { supabase, course, enrollment, hasAccess, viaMembership, lessons, live, venue, done } = await loadCourse(slug);
+  const { supabase, course, enrollment, hasAccess, viaMembership, isAdmin, lessons, live, venue, modules, materials, done } = await loadCourse(slug);
+  const now = new Date();
+  const hasDates = !!(course.event_starts_at || live?.next_session_at || modules.some((m) => m.starts_at));
   const info = enrollment?.enrollment_active || !viaMembership ? (enrollment ? accessInfo(enrollment) : null) : null;
   // Membresía: cursos que incluye.
   const { data: items } =
@@ -66,7 +69,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </div>
       )}
 
-      {hasAccess && course.modality === "live" && live?.zoom_url && (
+      {hasAccess && course.welcome_blocks?.length > 0 && (
+        <section className="card">
+          <BlocksView blocks={course.welcome_blocks} />
+        </section>
+      )}
+
+      {hasAccess && course.modality !== "in_person" && live?.zoom_url && (
         <section className="card flex flex-col gap-4 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="h2">Clase en vivo</h2>
@@ -81,9 +90,16 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
               </p>
             )}
           </div>
-          <a href={live.zoom_url} target="_blank" rel="noreferrer" className="btn-primary px-6 py-3 text-base">
-            Entrar a Zoom
-          </a>
+          <div className="flex flex-col gap-2 sm:items-end">
+            <a href={live.zoom_url} target="_blank" rel="noreferrer" className="btn-primary px-6 py-3 text-base">
+              Entrar a la clase
+            </a>
+            {hasDates && (
+              <a href={`/cursos/${course.slug}/calendario`} className="text-sm text-brand hover:underline">
+                Agregar a mi calendario
+              </a>
+            )}
+          </div>
         </section>
       )}
 
@@ -139,40 +155,128 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
-      {hasAccess && ((course.modality !== "in_person" && course.modality !== "membership") || lessons.length > 0) && (
+      {hasAccess && modules.length > 0 && (
         <section className="space-y-4">
-          <h2 className="h2">Clases grabadas</h2>
-          {lessons.length === 0 && <p className="card text-sm text-black/60">Aún no hay grabaciones publicadas.</p>}
-          {groupByModule(lessons).map((g, gi) => (
-            <div key={gi} className="card p-0">
-              {g.module && <div className="border-b border-black/5 px-5 py-3 text-sm font-semibold">{g.module}</div>}
-              <ol>
-                {g.lessons.map((l) => (
-                  <li key={l.id} className="border-b border-black/5 last:border-0">
-                    <Link href={`/cursos/${course.slug}/clase/${l.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-black/[0.02]">
-                      <span
-                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${done.has(l.id) ? "bg-accent text-white" : "bg-black/5 text-black/40"}`}
-                        aria-label={done.has(l.id) ? "Vista" : "Pendiente"}
-                      >
-                        {done.has(l.id) ? "✓" : "▶"}
-                      </span>
-                      <span className="flex-1">{l.title}</span>
-                      {l.recorded_on && <span className="text-xs text-black/40">{fmtDate(l.recorded_on)}</span>}
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
+          <h2 className="h2">Módulos</h2>
+          {modules.map((m) => {
+            const open = !m.starts_at || new Date(m.starts_at) <= now;
+            const modLessons = lessons.filter((l) => l.module_id === m.id);
+            const modMaterials = materials.filter((x) => x.module_id === m.id);
+            return (
+              <div key={m.id} className={`card space-y-4 ${open ? "" : "opacity-80"}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-semibold">{m.title}</h3>
+                    {m.starts_at && <p className="text-sm text-black/60">{open ? "Inició" : "Abre"} el {fmtDate(m.starts_at, true)}</p>}
+                  </div>
+                  {open ? <Badge tone="ok">Disponible</Badge> : <Badge tone="warn">{isAdmin ? "Aún no abre (vista de admin)" : "Próximamente"}</Badge>}
+                </div>
+                {open || isAdmin ? (
+                  <>
+                    <BlocksView blocks={m.content_blocks ?? []} />
+                    {m.zoom_url && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-brand-soft p-3">
+                        <span className="text-sm">
+                          Zoom de este módulo{m.zoom_passcode && <> · Código: <strong>{m.zoom_passcode}</strong></>}
+                        </span>
+                        <a href={m.zoom_url} target="_blank" rel="noreferrer" className="btn-primary">Entrar a la clase</a>
+                      </div>
+                    )}
+                    <MaterialList slug={course.slug} items={modMaterials} />
+                    <LessonList slug={course.slug} items={modLessons} done={done} />
+                  </>
+                ) : (
+                  <p className="text-sm text-black/60">Su contenido se abre en la fecha de inicio. Te avisaremos por correo.</p>
+                )}
+              </div>
+            );
+          })}
         </section>
       )}
 
-      {hasAccess && course.description && (
+      {hasAccess && materials.some((x) => !x.module_id) && (
+        <section className="card space-y-3">
+          <h2 className="h2">Materiales</h2>
+          <MaterialList slug={course.slug} items={materials.filter((x) => !x.module_id)} />
+        </section>
+      )}
+
+      {hasAccess && (lessons.some((l) => !l.module_id) || (modules.length === 0 && course.modality !== "in_person" && course.modality !== "membership")) && (
+        <section className="space-y-3">
+          <h2 className="h2">{modules.length ? "Otras clases grabadas" : "Clases grabadas"}</h2>
+          {lessons.some((l) => !l.module_id) ? (
+            <div className="card p-0">
+              <LessonList slug={course.slug} items={lessons.filter((l) => !l.module_id)} done={done} bare />
+            </div>
+          ) : (
+            <p className="card text-sm text-black/60">Aún no hay grabaciones publicadas.</p>
+          )}
+        </section>
+      )}
+
+      {hasAccess && course.description && !course.welcome_blocks?.length && (
         <section className="card">
           <h2 className="h2 mb-2">Acerca del curso</h2>
           <p className="whitespace-pre-line text-sm text-black/70">{course.description}</p>
         </section>
       )}
     </div>
+  );
+}
+
+
+const fileSize = (n: number | null) => (!n ? "" : n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+function fileIcon(name: string) {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pdf") return "PDF";
+  if (["doc", "docx"].includes(ext)) return "DOC";
+  if (["xls", "xlsx", "csv"].includes(ext)) return "XLS";
+  if (["ppt", "pptx", "key"].includes(ext)) return "PPT";
+  if (["mp3", "m4a", "wav", "ogg"].includes(ext)) return "♪";
+  if (["jpg", "jpeg", "png", "webp", "gif"].includes(ext)) return "IMG";
+  return "⬇";
+}
+
+function MaterialList({ slug, items }: { slug: string; items: CourseMaterial[] }) {
+  if (!items.length) return null;
+  return (
+    <ul className="divide-y divide-black/5 rounded-lg border border-black/10">
+      {items.map((m) => (
+        <li key={m.id}>
+          <a href={`/cursos/${slug}/material/${m.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/[0.02]">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-[10px] font-bold text-brand">{fileIcon(m.file_name)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{m.title}</span>
+              {m.description && <span className="block text-xs text-black/50">{m.description}</span>}
+            </span>
+            <span className="text-xs text-black/40">{fileSize(m.file_size)}</span>
+            <span className="text-sm text-brand">Descargar</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LessonList({ slug, items, done, bare }: { slug: string; items: Lesson[]; done: Set<string>; bare?: boolean }) {
+  if (!items.length) return null;
+  return (
+    <ol className={bare ? "" : "rounded-lg border border-black/10"}>
+      {items.map((l) => (
+        <li key={l.id} className="border-b border-black/5 last:border-0">
+          <Link href={`/cursos/${slug}/clase/${l.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/[0.02]">
+            <span
+              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${done.has(l.id) ? "bg-accent text-white" : "bg-black/5 text-black/40"}`}
+              aria-label={done.has(l.id) ? "Vista" : "Pendiente"}
+            >
+              {done.has(l.id) ? "✓" : "▶"}
+            </span>
+            <span className="flex-1">{l.title}</span>
+            {l.recorded_on && <span className="text-xs text-black/40">{fmtDate(l.recorded_on)}</span>}
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }

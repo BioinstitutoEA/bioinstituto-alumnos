@@ -23,8 +23,8 @@ export function CourseFields({
       <div>
         <label className="label">Tipo</label>
         <select name="modality" defaultValue={course?.modality ?? "live"} className="input">
-          <option value="live">En línea · en vivo (Zoom + grabaciones)</option>
-          <option value="recorded">En línea · solo grabado</option>
+          <option value="live">En línea · en vivo por Zoom (taller, curso, diplomado)</option>
+          <option value="recorded">En línea · solo grabado (a su ritmo)</option>
           <option value="in_person">Presencial</option>
           <option value="membership">Membresía (cobro mensual sin fin)</option>
         </select>
@@ -56,12 +56,9 @@ export function CourseFields({
         <input type="number" min={1} name="capacity" defaultValue={course?.capacity ?? ""} className="input" placeholder="vacío = sin límite" />
       </div>
       <div className="sm:col-span-2">
-        <label className="label">Descripción corta</label>
+        <label className="label">Frase corta (se ve en el catálogo y en la página de venta)</label>
         <input name="short_description" defaultValue={course?.short_description ?? ""} className="input" />
-      </div>
-      <div className="sm:col-span-2">
-        <label className="label">Descripción completa (página de venta)</label>
-        <textarea name="description" rows={5} defaultValue={course?.description ?? ""} className="input" />
+        <p className="mt-1 text-xs text-black/50">Las imágenes, textos y testimonios de la página de venta se arman en la pestaña “Página de venta”.</p>
       </div>
       <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2 sm:grid-cols-3">
         <legend className="px-1 text-xs text-black/60">Venta en esta plataforma</legend>
@@ -119,22 +116,21 @@ export function CourseFields({
           <p className="text-sm text-black/50">Aún no hay cursos en línea para incluir.</p>
         )}
       </fieldset>
-      <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2">
-        <legend className="px-1 text-xs text-black/60">También se vende en erikarias.com (Wix · Planes de precios)</legend>
-        <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
-      </fieldset>
       <div className="sm:col-span-2">
-        <label className="label">Imagen de portada (URL)</label>
-        <input name="cover_url" type="url" defaultValue={course?.cover_url ?? ""} className="input" />
+        <label className="label">Dirección de la página (se genera sola del nombre)</label>
+        <input name="slug" defaultValue={course?.slug ?? ""} className="input" placeholder="p. ej. diplomado-biodescodificacion" />
+        <p className="mt-1 text-xs text-black/50">La página de venta queda en /inscripcion/<strong>{course?.slug || "esta-direccion"}</strong>.</p>
       </div>
-      <div>
-        <label className="label">Dirección (slug)</label>
-        <input name="slug" defaultValue={course?.slug ?? ""} className="input" placeholder="se genera del nombre" />
-      </div>
-      <div>
-        <label className="label">ID de producto Hotmart</label>
-        <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Si también se vende en Hotmart" />
-      </div>
+      <details className="rounded-lg border border-black/10 p-3 sm:col-span-2">
+        <summary className="text-sm text-black/70">Ventas fuera de esta plataforma (Wix, Hotmart) · opcional</summary>
+        <div className="mt-3 grid gap-3">
+          <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
+          <div>
+            <label className="label">ID de producto Hotmart</label>
+            <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Si también se vende en Hotmart" />
+          </div>
+        </div>
+      </details>
     </>
   );
 }

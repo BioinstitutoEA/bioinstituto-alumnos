@@ -231,5 +231,8 @@ export type CheckoutRow = {
   currency: string;
   status: "pending" | "paid" | "failed" | "cancelled";
   provider_ref: string | null;
+  user_id: string | null;
+  enrollment_id: string | null;
   created_at: string;
+  completed_at: string | null;
 };
