@@ -82,7 +82,7 @@ export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise
   if (emailConfigured()) {
     const { createAdminClient } = await import("@/lib/supabase/admin");
     const admin = createAdminClient();
-    // Crea la cuenta si no existe y genera un enlace de un solo uso; el correo sale con el diseño de Bioinstituto.
+    // Crea la cuenta si no existe y genera un enlace de un solo uso; el correo sale con el diseño de Bioinstituto Erik Arias.
     const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email, options: { data: { full_name: fullName } } });
     if (error || !data.properties?.hashed_token) {
       console.error("generateLink", error);

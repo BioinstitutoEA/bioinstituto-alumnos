@@ -109,7 +109,7 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
         payment_source: {
           paypal: {
             experience_context: {
-              brand_name: "Bioinstituto",
+              brand_name: "Bioinstituto Erik Arias",
               locale: "es-MX",
               user_action: "PAY_NOW",
               shipping_preference: "NO_SHIPPING",
@@ -132,7 +132,7 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
       custom_id: c.id,
       subscriber: { email_address: c.email },
       application_context: {
-        brand_name: "Bioinstituto",
+        brand_name: "Bioinstituto Erik Arias",
         locale: "es-MX",
         shipping_preference: "NO_SHIPPING",
         user_action: "SUBSCRIBE_NOW",

@@ -1,4 +1,4 @@
-# Bioinstituto · Plataforma de alumnos
+# Bioinstituto Erik Arias · Plataforma de alumnos
 
 Plataforma académica privada en **alumnos.bioinstitutoerikarias.com**:
 - clases grabadas (YouTube "no listado", reproducidas dentro de la plataforma);
@@ -139,7 +139,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
    - Redirect URLs: agrega `https://alumnos.bioinstitutoerikarias.com/**` y `http://localhost:3000/**`
 5. **Correo (obligatorio antes de invitar alumnos):** el correo de fábrica de Supabase solo envía unos pocos correos y no deja editar las plantillas. Usa tu Gmail (`contacto@erikarias.com`):
    1. En tu cuenta de Google (myaccount.google.com → *Seguridad*) activa la **Verificación en 2 pasos** y crea una **Contraseña de aplicación** (nombre: "Academia"). Copia las 16 letras.
-   2. En Supabase → **Authentication → Emails → Set up SMTP**: Host `smtp.gmail.com`, Port `465`, Username `contacto@erikarias.com`, Password = la contraseña de aplicación, Sender email `contacto@erikarias.com`, Sender name `Bioinstituto · Erik Arias`.
+   2. En Supabase → **Authentication → Emails → Set up SMTP**: Host `smtp.gmail.com`, Port `465`, Username `contacto@erikarias.com`, Password = la contraseña de aplicación, Sender email `contacto@erikarias.com`, Sender name `Bioinstituto Erik Arias`.
 6. **Authentication → Emails** (ya con SMTP): en *Invite user* y *Reset Password* cambia el asunto y, en *Body → Source*, pega `supabase/email-templates/invitacion.html` y `recuperar.html`.
 7. **Tu usuario administrador:**
    1. En **Authentication → Users → Add user → Create new user**, escribe tu correo y una contraseña y marca *Auto confirm*.
@@ -180,7 +180,7 @@ Pon cada valor en Netlify (*Site configuration → Environment variables*) y vue
 
 **Correo de confirmación** — para enviar folio, lugar e indicaciones (usa la misma contraseña de aplicación de Gmail del paso 1.5)
 - `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `465`, `SMTP_USER` = `contacto@erikarias.com`, `SMTP_PASSWORD` = la contraseña de aplicación.
-- `EMAIL_FROM` = `Bioinstituto · Erik Arias <contacto@erikarias.com>`, `EMAIL_REPLY_TO` = `contacto@erikarias.com`.
+- `EMAIL_FROM` = `Bioinstituto Erik Arias <contacto@erikarias.com>`, `EMAIL_REPLY_TO` = `contacto@erikarias.com`.
 - Gmail permite unos 2,000 correos al día. Si algún día necesitas más, se puede cambiar a Resend (`RESEND_API_KEY`) sin tocar el código.
 Sin esto la plataforma funciona igual, pero la información solo se ve en la cuenta del alumno.
 
@@ -221,7 +221,7 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 3. Vuelve a publicar el sitio (Netlify → *Deploys → Trigger deploy*).
    Nota: Netlify puede poner por su cuenta `ANTHROPIC_API_KEY` (su *AI Gateway*, cobrado en créditos de Netlify). Si usas tu propia llave, la tuya tiene prioridad. Mientras el clon esté cerrado al público, nadie más que el admin lo ve.
 4. En *Admin → Clon de Erik*: escribe la personalidad, sube material, pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
-5. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
+5. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto Erik Arias. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
 
 > Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
 

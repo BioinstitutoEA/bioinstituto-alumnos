@@ -62,7 +62,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
       <div>
         <h1 className="h1">Hola{firstName ? `, ${firstName}` : ""}</h1>
-        <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto.</p>
+        <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto Erik Arias.</p>
       </div>
 
       {(site?.welcome_blocks?.length ?? 0) > 0 && (

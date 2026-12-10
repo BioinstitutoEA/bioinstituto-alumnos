@@ -44,7 +44,7 @@ export default async function ClonePage({ searchParams }: { searchParams: Promis
             Si tienes una emergencia, llama al <strong>911</strong>. Si estás pensando en hacerte daño, llama a la Línea de la Vida:{" "}
             <strong>800 911 2000</strong> (gratuita, 24 horas).
           </p>
-          <p>Tus conversaciones se guardan en tu cuenta. El equipo de Bioinstituto puede revisarlas para mejorar el servicio.</p>
+          <p>Tus conversaciones se guardan en tu cuenta. El equipo de Bioinstituto Erik Arias puede revisarlas para mejorar el servicio.</p>
         </div>
         <form action={acceptCloneTerms} className="space-y-3">
           <label className="flex items-start gap-2 text-sm">

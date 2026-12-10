@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Bioinstituto · Alumnos", template: "%s · Bioinstituto" },
+  title: { default: "Bioinstituto Erik Arias · Alumnos", template: "%s · Bioinstituto Erik Arias" },
   description: "Plataforma académica de Bioinstituto Erik Arias",
   robots: { index: false, follow: false },
 };

@@ -6,7 +6,7 @@ import nodemailer from "nodemailer";
  *  1) SMTP de tu correo (p. ej. Gmail / Google Workspace): SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD.
  *     Con Gmail: smtp.gmail.com, puerto 465, tu correo y una "contraseña de aplicación".
  *  2) Resend (resend.com): RESEND_API_KEY.
- * EMAIL_FROM es el remitente, p. ej. "Bioinstituto · Erik Arias <contacto@erikarias.com>".
+ * EMAIL_FROM es el remitente, p. ej. "Bioinstituto Erik Arias <contacto@erikarias.com>".
  * Sin configurar no se envía nada (la información igual queda en la cuenta del alumno).
  */
 function smtpConfigured() {
@@ -58,6 +58,6 @@ export function layout(title: string, body: string) {
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
 <tr><td align="center" style="background:#ffffff;padding:20px 24px 12px;border-bottom:3px solid #1f2d6b"><img src="${(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "")}/brand/logo.png" alt="Bioinstituto Erik Arias" width="140" style="display:block;width:140px;height:auto;border:0"></td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 12px">${esc(title)}</h1>${body}</td></tr>
-<tr><td style="padding:16px 24px;font-size:12px;color:#6b7a7e;border-top:1px solid #eee">Bioinstituto · Erik Arias</td></tr>
+<tr><td style="padding:16px 24px;font-size:12px;color:#6b7a7e;border-top:1px solid #eee">Bioinstituto Erik Arias</td></tr>
 </table></td></tr></table></body></html>`;
 }

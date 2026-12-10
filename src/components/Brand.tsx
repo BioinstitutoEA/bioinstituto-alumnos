@@ -20,8 +20,7 @@ export function Brand({ light = false, full = false }: { light?: boolean; full?:
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/icono.png" alt="" className="h-9 w-auto" />
       <span className={`leading-tight ${light ? "text-white" : "text-ink"}`}>
-        <span className="block text-[11px] tracking-wide uppercase opacity-70">Bioinstituto</span>
-        <span className="block text-base font-bold">Erik Arias</span>
+        <span className="block text-base font-bold">Bioinstituto Erik Arias</span>
       </span>
     </Link>
   );

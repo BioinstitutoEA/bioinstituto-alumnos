@@ -12,7 +12,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
       <footer className="mx-auto max-w-5xl px-4 pb-10 text-xs text-black/50">
-        Pagos procesados de forma segura por Stripe, Mercado Pago y PayPal. Bioinstituto no almacena datos de tarjetas.
+        Pagos procesados de forma segura por Stripe, Mercado Pago y PayPal. Bioinstituto Erik Arias no almacena datos de tarjetas.
       </footer>
     </div>
   );

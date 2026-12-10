@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { requireAdmin } from "@/lib/auth";
 
-export const metadata = { title: { default: "Administración", template: "%s · Admin Bioinstituto" } };
+export const metadata = { title: { default: "Administración", template: "%s · Admin Bioinstituto Erik Arias" } };
 
 const NAV = [
   { href: "/admin", label: "Resumen" },
