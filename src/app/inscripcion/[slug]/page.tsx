@@ -41,7 +41,11 @@ export default async function EnrollPage({
   const course = await getCourse(slug);
   if (!course || (!course.price_monthly && !course.price_full)) notFound();
   const { profile } = await getSession();
-  const providers = enabledProviders();
+  let providers = enabledProviders();
+  if (providers.includes("mercadopago")) {
+    const { mpSupportsCurrency } = await import("@/lib/payments/mercadopago");
+    if (!(await mpSupportsCurrency(course.currency))) providers = providers.filter((p) => p !== "mercadopago");
+  }
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;
   const inPerson = course.modality === "in_person";

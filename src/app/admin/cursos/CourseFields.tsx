@@ -115,6 +115,7 @@ export function CourseFields({
           <select name="currency" defaultValue={course?.currency ?? "MXN"} className="input">
             <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
           </select>
+          <p className="mt-1 text-xs text-black/50">Mercado Pago solo cobra en pesos (MXN). En otra moneda solo se ofrecen tarjeta (Stripe) y PayPal.</p>
         </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-3">
           <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />

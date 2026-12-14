@@ -23,12 +23,40 @@ export async function mp<T = any>(path: string, init?: RequestInit & { idempoten
   return json as T;
 }
 
+const SITE_CURRENCY: Record<string, string> = {
+  MLM: "MXN", MLA: "ARS", MLB: "BRL", MLC: "CLP", MCO: "COP", MPE: "PEN", MLU: "UYU", MLV: "VES",
+};
+let accountCurrency: { value: string | null; until: number } | null = null;
+
+/** Moneda en la que cobra tu cuenta de Mercado Pago (México = MXN). Se guarda 6 horas. */
+export async function mpAccountCurrency(): Promise<string | null> {
+  if (accountCurrency && accountCurrency.until > Date.now()) return accountCurrency.value;
+  try {
+    const me = await mp<{ site_id?: string }>("/users/me");
+    const value = (me.site_id && SITE_CURRENCY[me.site_id]) || null;
+    accountCurrency = { value, until: Date.now() + 6 * 3_600_000 };
+    return value;
+  } catch {
+    return null; // si no se puede consultar, no se bloquea nada
+  }
+}
+
+/** ¿Mercado Pago puede cobrar en esta moneda? (null = no se sabe → se intenta) */
+export async function mpSupportsCurrency(currency: string) {
+  const acc = await mpAccountCurrency();
+  return !acc || acc === currency.toUpperCase();
+}
+
 /**
  * Curso completo → Checkout Pro (tarjeta, saldo Mercado Pago, OXXO, etc.).
  * Mensualidad → suscripción (preapproval) que se cobra sola cada mes.
  */
 export async function createMpCheckout(c: CheckoutRow, course: Course) {
   const base = siteUrl();
+  const acc = await mpAccountCurrency();
+  if (acc && acc !== c.currency.toUpperCase()) {
+    throw new Error(`Moneda no aceptada: tu cuenta de Mercado Pago cobra en ${acc} y este curso está en ${c.currency}.`);
+  }
   const success = `${base}/inscripcion/gracias?c=${c.id}`;
   if (c.kind === "full") {
     const pref = await mp<{ id: string; init_point: string }>("/checkout/preferences", {

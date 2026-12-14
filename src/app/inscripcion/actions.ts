@@ -155,6 +155,8 @@ export async function setFirstPassword(checkoutId: string, _: ActionResult, fd: 
 function paymentErrorHint(provider: string, detail: string) {
   const d = detail.toLowerCase();
   if (provider === "mercadopago") {
+    if (d.includes("currency") || d.includes("moneda"))
+      return "Mercado Pago no acepta la moneda de este curso (solo cobra en la moneda de tu cuenta, en México: MXN)";
     if (d.includes("same") || d.includes("collector") || d.includes("yourself") || d.includes("mismo"))
       return "el correo es el mismo de la cuenta de Mercado Pago que recibe los pagos; usa otro correo";
     if (d.includes("→ 401") || d.includes("invalid_token") || d.includes("invalid access token") || d.includes("unauthorized"))
