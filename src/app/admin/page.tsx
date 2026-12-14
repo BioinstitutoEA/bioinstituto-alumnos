@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo } from "@/lib/access";
 import { requireAdmin } from "@/lib/auth";
+import { fmtDate } from "@/lib/format";
+import { PROVIDER_LABEL } from "@/lib/payments/config";
 import type { Course, Enrollment, Profile } from "@/lib/types";
 
 type Row = Enrollment & { profile: Pick<Profile, "id" | "full_name" | "email">; course: Pick<Course, "title"> };
@@ -25,11 +27,14 @@ export default async function AdminHome() {
     .filter((r) => !r.enrollment_active && r.status === "active" && r.access_until && now - new Date(r.access_until).getTime() < 45 * DAY)
     .sort((a, b) => b.access_until!.localeCompare(a.access_until!));
 
+  const recent = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12);
+  const weekCount = rows.filter((r) => now - new Date(r.created_at).getTime() < 7 * DAY).length;
+
   const stats = [
     { label: "Alumnos", value: students ?? 0 },
     { label: "Cursos", value: courses ?? 0 },
     { label: "Accesos activos", value: active.length },
-    { label: "Vencidos (45 días)", value: expired.length },
+    { label: "Inscripciones (7 días)", value: weekCount },
   ];
 
   return (
@@ -43,6 +48,24 @@ export default async function AdminHome() {
           </div>
         ))}
       </div>
+      <section className="card">
+        <h2 className="h2 mb-3">Inscripciones recientes</h2>
+        <ul className="divide-y divide-black/5">
+          {recent.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div>
+                <Link href={`/admin/alumnos/${r.profile.id}`} className="link font-medium">{r.profile.full_name || r.profile.email}</Link>
+                <div className="text-xs text-black/50">{r.course.title}</div>
+              </div>
+              <div className="text-right text-xs text-black/50">
+                <div>{fmtDate(r.created_at, true)}</div>
+                <div>{r.source === "manual" ? "Agregado por ti" : PROVIDER_LABEL[r.source] ?? r.source}</div>
+              </div>
+            </li>
+          ))}
+          {recent.length === 0 && <li className="py-2 text-sm text-black/50">Aún no hay inscripciones.</li>}
+        </ul>
+      </section>
       <div className="grid gap-6 lg:grid-cols-2">
         <List title="Vencen en los próximos 7 días" rows={expiringSoon} empty="Nadie vence esta semana." />
         <List title="Vencidos recientemente (sin pago)" rows={expired} empty="No hay accesos vencidos." />

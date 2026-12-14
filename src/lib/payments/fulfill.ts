@@ -158,6 +158,16 @@ export async function fulfillPayment(original: FulfillInput) {
   if (!input.silent && (!found || original.kind === "full")) {
     const { sendPurchaseEmail } = await import("@/lib/email/purchase");
     await sendPurchaseEmail(final.id).catch((e) => console.error("sendPurchaseEmail", e));
+    const { notifyAdminsNewEnrollment } = await import("@/lib/email/admin-notice");
+    await notifyAdminsNewEnrollment({
+      enrollmentId: final.id,
+      provider: input.provider,
+      kind: original.kind,
+      amount: input.amount,
+      currency: input.currency,
+      checkoutId: input.checkoutId,
+      upgrade: !!found,
+    }).catch((e) => console.error("notifyAdminsNewEnrollment", e));
   }
 
   return { duplicate: false as const, enrollmentId: final.id, userId };
