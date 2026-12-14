@@ -52,8 +52,12 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   }
 
   // Moneda: la principal del curso, o pesos si el alumno los eligió y el curso tiene precio en pesos.
-  const mxnAmount = kind === "full" ? course.price_full_mxn : course.price_monthly_mxn;
-  const inPesos = str(fd, "pay_currency") === "MXN" && course.currency.toUpperCase() !== "MXN" && Number(mxnAmount) > 0;
+  const wantsPesos = str(fd, "pay_currency") === "MXN" && course.currency.toUpperCase() !== "MXN";
+  const { pesoPrices } = await import("@/lib/payments/fx");
+  const pesos = wantsPesos ? await pesoPrices(course).catch(() => null) : null;
+  const mxnAmount = kind === "full" ? pesos?.full : pesos?.monthly;
+  if (wantsPesos && !(Number(mxnAmount) > 0)) return { error: "El pago en pesos no está disponible en este momento. Elige dólares o intenta más tarde." };
+  const inPesos = wantsPesos && Number(mxnAmount) > 0;
   const currency = inPesos ? "MXN" : course.currency;
   const listAmount = inPesos ? Number(mxnAmount) : kind === "full" ? course.price_full : course.price_monthly;
   if (!listAmount || listAmount <= 0) return { error: "Esta opción de pago no está disponible para este curso." };

@@ -58,7 +58,9 @@ export default async function EnrollPage({
   if (!course || (!course.price_monthly && !course.price_full)) notFound();
   const { profile } = await getSession();
   // Precio opcional en pesos para cursos en otra moneda (el alumno elige en qué moneda pagar).
-  const hasPesos = course.currency.toUpperCase() !== "MXN" && !!(Number(course.price_full_mxn) > 0 || Number(course.price_monthly_mxn) > 0);
+  const { pesoPrices } = await import("@/lib/payments/fx");
+  const pesos = await pesoPrices(course).catch(() => null);
+  const hasPesos = !!pesos;
   // Mercado Pago solo cobra en la moneda de su cuenta (en México: MXN).
   let mpPrimary = true;
   let mpPesos = true;
@@ -180,8 +182,8 @@ export default async function EnrollPage({
               currency={course.currency}
               priceMonthly={course.price_monthly}
               priceFull={course.price_full}
-              priceMonthlyMxn={hasPesos && Number(course.price_monthly_mxn) > 0 ? Number(course.price_monthly_mxn) : null}
-              priceFullMxn={hasPesos && Number(course.price_full_mxn) > 0 ? Number(course.price_full_mxn) : null}
+              priceMonthlyMxn={pesos?.monthly ?? null}
+              priceFullMxn={pesos?.full ?? null}
               defaultPesos={fromMexico}
               providers={providerOptions}
               installmentsTotal={course.installments_total}

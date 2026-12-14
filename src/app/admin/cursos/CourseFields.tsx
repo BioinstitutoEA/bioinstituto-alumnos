@@ -112,30 +112,29 @@ export function CourseFields({
         </div>
         <div>
           <label className="label">Moneda</label>
-          <select name="currency" defaultValue={course?.currency ?? "MXN"} className="input">
-            <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
+          <select name="currency" defaultValue={course?.currency ?? "USD"} className="input">
+            <option>USD</option><option>MXN</option><option>EUR</option><option>COP</option>
           </select>
-          <p className="mt-1 text-xs text-black/50">Mercado Pago solo cobra en pesos (MXN). Si eliges otra moneda, llena abajo el precio en pesos.</p>
+          <p className="mt-1 text-xs text-black/50">En dólares, la página de pago ofrece también pagar en pesos (tarjetas de México y Mercado Pago).</p>
         </div>
-        <div className="space-y-2 rounded-lg bg-black/[0.02] p-3 sm:col-span-3">
-          <div className="text-sm font-medium">Precio en pesos mexicanos (opcional)</div>
+        <details className="rounded-lg bg-black/[0.02] p-3 sm:col-span-3" open={!!(course?.price_full_mxn || course?.price_monthly_mxn)}>
+          <summary className="cursor-pointer text-sm font-medium">Precio en pesos: automático (opcional: fijarlo a mano)</summary>
           {!!(course?.price_full_mxn || course?.price_monthly_mxn) && <input type="hidden" name="mxn_prev" value="1" />}
-          <p className="text-xs text-black/60">
-            Solo si la moneda de arriba <b>no</b> es MXN (p. ej. dólares). En la página de pago la persona podrá elegir
-            &quot;Pagar en dólares&quot; o &quot;Pagar en pesos&quot;. Las tarjetas mexicanas y Mercado Pago necesitan pesos.
-            Vacío = solo se cobra en la moneda de arriba.
+          <p className="mt-2 text-xs text-black/60">
+            Si el curso está en dólares, el precio en pesos se calcula solo con el tipo de cambio de <b>Admin → Pagos → Cobro en pesos</b>.
+            Escribe un precio aquí solo si quieres un monto fijo en pesos para este curso. Vacío = automático.
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Precio completo en pesos (MXN)</label>
-              <input type="number" step="0.01" min={0} name="price_full_mxn" defaultValue={course?.price_full_mxn ?? ""} className="input" placeholder="vacío = sin opción en pesos" />
+              <input type="number" step="0.01" min={0} name="price_full_mxn" defaultValue={course?.price_full_mxn ?? ""} className="input" placeholder="automático" />
             </div>
             <div>
               <label className="label">Mensualidad en pesos (MXN)</label>
-              <input type="number" step="0.01" min={0} name="price_monthly_mxn" defaultValue={course?.price_monthly_mxn ?? ""} className="input" placeholder="vacío = sin opción en pesos" />
+              <input type="number" step="0.01" min={0} name="price_monthly_mxn" defaultValue={course?.price_monthly_mxn ?? ""} className="input" placeholder="automático" />
             </div>
           </div>
-        </div>
+        </details>
         <label className="flex items-center gap-2 text-sm sm:col-span-3">
           <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />
           A la venta (aparece en la página pública de inscripciones)

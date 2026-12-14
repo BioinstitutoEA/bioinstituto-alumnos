@@ -6,8 +6,63 @@ import { PROVIDER_LABEL } from "@/lib/payments/config";
 import { wixConfigured } from "@/lib/wix/api";
 import type { SyncSummary } from "@/lib/wix/sync";
 import { reprocessHotmart, reprocessWix, runWixSync } from "../actions";
+import { ActionForm } from "@/components/ActionForm";
+import { readFx, rateToMxn, toPesos } from "@/lib/payments/fx";
+import { saveFx } from "./actions";
 
 export const metadata = { title: "Pagos" };
+
+/** Cobro en pesos de los cursos en dólares: tipo de cambio automático o fijo. */
+async function FxPanel() {
+  const [{ fx, stored }, live] = await Promise.all([readFx(), rateToMxn("USD").catch(() => null)]);
+  const mode = fx.mode === "fixed" ? "fixed" : "auto";
+  const example = live ? toPesos(100, live.rate) : null;
+  return (
+    <section className="card">
+      <h2 className="h2 mb-1">Cobro en pesos (cursos en dólares)</h2>
+      <p className="mb-3 text-sm text-black/60">
+        En los cursos en dólares, la página de pago ofrece también <b>pagar en pesos mexicanos</b> (tarjetas de México y Mercado Pago).
+        El precio en pesos se calcula con este tipo de cambio y se redondea al peso. En una mensualidad, el monto en pesos queda fijo desde que la persona se inscribe.
+      </p>
+      {!stored && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Falta correr el SQL 0008 (tipo de cambio) en Supabase. Mientras tanto se usa el tipo de cambio automático.</p>}
+      <p className="mb-3 text-sm">
+        {live ? (
+          <>
+            Hoy: <b>1 USD = {live.rate.toFixed(2)} MXN</b>
+            {live.source === "auto" ? ` (automático${live.margin ? `, con ajuste de ${live.margin} %` : ""}${live.at ? `, actualizado ${fmtDate(live.at, true)}` : ""})` : " (fijo)"}.
+            {" "}Ejemplo: un curso de {money(100, "USD")} se cobra en {money(example, "MXN")}.
+          </>
+        ) : (
+          <span className="text-red-700">No se pudo consultar el tipo de cambio. Pon uno fijo para que siempre aparezca la opción en pesos.</span>
+        )}
+      </p>
+      <ActionForm action={saveFx} className="grid gap-3 sm:grid-cols-3">
+        <fieldset className="space-y-2 sm:col-span-3">
+          <label className="flex items-start gap-2 text-sm">
+            <input type="radio" name="mode" value="auto" defaultChecked={mode === "auto"} className="mt-1" />
+            <span><b>Automático</b>: tipo de cambio del día (se actualiza cada 12 horas).</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="radio" name="mode" value="fixed" defaultChecked={mode === "fixed"} className="mt-1" />
+            <span><b>Fijo</b>: yo decido cuántos pesos vale 1 dólar.</span>
+          </label>
+        </fieldset>
+        <div>
+          <label className="label">Tipo de cambio fijo (pesos por 1 dólar)</label>
+          <input name="fixed_rate" type="number" step="0.01" min={1} defaultValue={fx.fixed_rate ?? ""} className="input" placeholder="p. ej. 18.50" />
+        </div>
+        <div>
+          <label className="label">Ajuste en automático (%)</label>
+          <input name="margin_percent" type="number" step="0.1" min={-20} max={50} defaultValue={fx.margin_percent ?? 0} className="input" />
+          <p className="mt-1 text-xs text-black/50">Opcional. P. ej. 3 = cobra 3 % más que el tipo de cambio del día.</p>
+        </div>
+        <div className="flex items-end">
+          <button className="btn-primary w-full">Guardar</button>
+        </div>
+      </ActionForm>
+    </section>
+  );
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -24,6 +79,8 @@ export default async function PaymentsPage() {
   return (
     <div className="space-y-6">
       <h1 className="h1">Pagos</h1>
+
+      <FxPanel />
 
       <WixPanel last={(state?.value ?? null) as SyncSummary | null} />
 
