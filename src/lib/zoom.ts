@@ -29,7 +29,7 @@ export type ZoomMeeting = { id: string; join_url: string; password: string | nul
  * Crea una reunión permanente (recurrente "sin hora fija"): el mismo enlace sirve para todas las sesiones
  * del taller o curso. La hora la manda la plataforma (horario, próxima sesión, recordatorios).
  */
-export async function createZoomMeeting(topic: string): Promise<ZoomMeeting> {
+export async function createZoomMeeting(topic: string, retried = false): Promise<ZoomMeeting> {
   const res = await fetch("https://api.zoom.us/v2/users/me/meetings", {
     method: "POST",
     headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
@@ -51,9 +51,15 @@ export async function createZoomMeeting(topic: string): Promise<ZoomMeeting> {
   });
   if (!res.ok) {
     const text = (await res.text()).slice(0, 300);
+    const scopeError = (res.status === 400 || res.status === 401) && /scope|access token/i.test(text);
+    // La llave guardada pudo pedirse antes de agregar los permisos en Zoom: se pide una nueva y se reintenta una vez.
+    if (scopeError && !retried) {
+      cached = null;
+      return createZoomMeeting(topic, true);
+    }
     throw new Error(
-      res.status === 400 && text.includes("scope")
-        ? "A la app de Zoom le faltan permisos (scopes) para crear reuniones."
+      scopeError
+        ? "A la app de Zoom le faltan permisos (scopes) para crear reuniones. En marketplace.zoom.us agrega el permiso meeting:write:meeting:admin y vuelve a intentar."
         : `Zoom respondió ${res.status}: ${text}`,
     );
   }
