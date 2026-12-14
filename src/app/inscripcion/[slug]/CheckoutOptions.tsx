@@ -4,17 +4,14 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { money } from "@/lib/format";
 import { previewCoupon, type CouponPreview } from "../actions";
 
-export type ProviderOption = { id: string; label: string; primary: boolean; pesos: boolean };
+export type ProviderOption = { id: string; label: string; currencies: string[] };
+export type CurrencyOption = { currency: string; monthly: number | null; full: number | null };
 
 type Props = {
   courseId: string;
-  currency: string;
-  priceMonthly: number | null;
-  priceFull: number | null;
-  /** Precios opcionales en pesos (solo si la moneda principal no es MXN). */
-  priceMonthlyMxn: number | null;
-  priceFullMxn: number | null;
-  defaultPesos: boolean;
+  /** La primera es la moneda principal del curso; las demás, convertidas (pesos, euros). */
+  currencies: CurrencyOption[];
+  defaultCurrency: string;
   providers: ProviderOption[];
   installmentsTotal: number;
   inPerson: boolean;
@@ -28,17 +25,25 @@ type Applied = Extract<CouponPreview, { code: string }>;
 
 const discounted = (amount: number, percent: number) => Math.round(amount * (100 - percent)) / 100;
 
-const CURRENCY_NAME: Record<string, string> = { USD: "dólares (USD)", EUR: "euros (EUR)", COP: "pesos colombianos (COP)", MXN: "pesos mexicanos (MXN)" };
+const CURRENCY_INFO: Record<string, { label: string; hint: string }> = {
+  USD: { label: "Dólares (USD)", hint: "Tarjetas de EE. UU. y otros países, o PayPal" },
+  MXN: { label: "Pesos mexicanos (MXN)", hint: "Tarjetas de México y Mercado Pago" },
+  EUR: { label: "Euros (EUR)", hint: "Tarjetas de Europa o PayPal" },
+  COP: { label: "Pesos colombianos (COP)", hint: "" },
+};
 
-/** Moneda (si hay precio en pesos), formas de inscripción (mensual / completo), cupón y forma de pago. */
+/** Moneda (si hay varias), formas de inscripción (mensual / completo), cupón y forma de pago. */
 export function CheckoutOptions(props: Props) {
-  const { courseId, installmentsTotal, inPerson, membership, initialCode, providers, children } = props;
-  const hasPesos = !!(props.priceMonthlyMxn || props.priceFullMxn);
-  const [pesos, setPesos] = useState(hasPesos && props.defaultPesos);
-  const currency = pesos ? "MXN" : props.currency;
-  const priceMonthly = pesos ? props.priceMonthlyMxn : props.priceMonthly;
-  const priceFull = pesos ? props.priceFullMxn : props.priceFull;
-  const shownProviders = providers.filter((p) => (pesos ? p.pesos : p.primary));
+  const { courseId, currencies, installmentsTotal, inPerson, membership, initialCode, providers, children } = props;
+  const [currency, setCurrency] = useState(
+    currencies.some((c) => c.currency === props.defaultCurrency) ? props.defaultCurrency : currencies[0].currency,
+  );
+  const option = currencies.find((c) => c.currency === currency) ?? currencies[0];
+  const priceMonthly = option.monthly;
+  const priceFull = option.full;
+  const shownProviders = providers.filter((p) => p.currencies.includes(currency));
+  const mpOnlyInPesos = currency !== "MXN" && currencies.some((c) => c.currency === "MXN") &&
+    providers.some((p) => p.id === "mercadopago" && p.currencies.includes("MXN") && !p.currencies.includes(currency));
 
   const [kind, setKind] = useState<"monthly" | "full">(priceMonthly ? "monthly" : "full");
   const [provider, setProvider] = useState(shownProviders[0]?.id ?? "");
@@ -97,28 +102,27 @@ export function CheckoutOptions(props: Props) {
 
   return (
     <>
-      {hasPesos && (
+      <input type="hidden" name="pay_currency" value={currency} />
+      {currencies.length > 1 && (
         <fieldset className="space-y-2">
           <legend className="label">¿En qué moneda quieres pagar?</legend>
-          <input type="hidden" name="pay_currency" value={currency} />
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { v: false, label: props.currency === "USD" ? "Dólares (USD)" : props.currency, hint: "Tarjetas extranjeras o PayPal" },
-              { v: true, label: "Pesos mexicanos (MXN)", hint: "Tarjetas de México y Mercado Pago" },
-            ].map((o) => (
+          <div className={`grid gap-2 ${currencies.length > 2 ? "sm:grid-cols-3" : "grid-cols-2"}`}>
+            {currencies.map((o) => (
               <label
-                key={String(o.v)}
+                key={o.currency}
                 className="flex cursor-pointer items-start gap-2 rounded-lg border border-black/10 p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft"
               >
-                <input type="radio" name="currency_choice" checked={pesos === o.v} onChange={() => setPesos(o.v)} className="mt-1" />
+                <input type="radio" name="currency_choice" checked={currency === o.currency} onChange={() => setCurrency(o.currency)} className="mt-1" />
                 <span>
-                  <span className="block font-medium">{o.label}</span>
-                  <span className="block text-xs text-black/60">{o.hint}</span>
+                  <span className="block font-medium">{CURRENCY_INFO[o.currency]?.label ?? o.currency}</span>
+                  {CURRENCY_INFO[o.currency]?.hint && <span className="block text-xs text-black/60">{CURRENCY_INFO[o.currency].hint}</span>}
                 </span>
               </label>
             ))}
           </div>
-          {!pesos && <p className="text-xs text-black/60">¿Pagas con tarjeta mexicana o Mercado Pago? Elige pesos: las tarjetas de México suelen rechazar cobros en {CURRENCY_NAME[props.currency] ?? props.currency}.</p>}
+          {currency !== "MXN" && currencies.some((c) => c.currency === "MXN") && (
+            <p className="text-xs text-black/60">¿Pagas con tarjeta mexicana o Mercado Pago? Elige pesos: las tarjetas de México suelen rechazar cobros en otra moneda.</p>
+          )}
         </fieldset>
       )}
       <fieldset className="space-y-2">
@@ -208,7 +212,7 @@ export function CheckoutOptions(props: Props) {
             {p.label}
           </label>
         ))}
-        {hasPesos && !pesos && providers.some((p) => p.pesos && !p.primary) && (
+        {mpOnlyInPesos && (
           <p className="text-xs text-black/60">Mercado Pago aparece al elegir pagar en pesos.</p>
         )}
       </fieldset>

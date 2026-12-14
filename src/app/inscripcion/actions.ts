@@ -51,15 +51,17 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
     if ((taken ?? 0) >= course.capacity) return { error: "Lo sentimos, el cupo está lleno." };
   }
 
-  // Moneda: la principal del curso, o pesos si el alumno los eligió y el curso tiene precio en pesos.
-  const wantsPesos = str(fd, "pay_currency") === "MXN" && course.currency.toUpperCase() !== "MXN";
-  const { pesoPrices } = await import("@/lib/payments/fx");
-  const pesos = wantsPesos ? await pesoPrices(course).catch(() => null) : null;
-  const mxnAmount = kind === "full" ? pesos?.full : pesos?.monthly;
-  if (wantsPesos && !(Number(mxnAmount) > 0)) return { error: "El pago en pesos no está disponible en este momento. Elige dólares o intenta más tarde." };
-  const inPesos = wantsPesos && Number(mxnAmount) > 0;
-  const currency = inPesos ? "MXN" : course.currency;
-  const listAmount = inPesos ? Number(mxnAmount) : kind === "full" ? course.price_full : course.price_monthly;
+  // Moneda: la principal del curso, o la que eligió el alumno (pesos / euros) convertida.
+  const { ALT_CURRENCIES, altPrices } = await import("@/lib/payments/fx");
+  const chosen = str(fd, "pay_currency").toUpperCase();
+  const wantsAlt = (ALT_CURRENCIES as readonly string[]).includes(chosen) && course.currency.toUpperCase() !== chosen;
+  const alt = wantsAlt ? await altPrices(course, chosen).catch(() => null) : null;
+  const altAmount = kind === "full" ? alt?.full : alt?.monthly;
+  if (wantsAlt && !(Number(altAmount) > 0)) {
+    return { error: `El pago en ${chosen === "EUR" ? "euros" : "pesos"} no está disponible en este momento. Elige dólares o intenta más tarde.` };
+  }
+  const currency = wantsAlt ? chosen : course.currency;
+  const listAmount = wantsAlt ? Number(altAmount) : kind === "full" ? course.price_full : course.price_monthly;
   if (!listAmount || listAmount <= 0) return { error: "Esta opción de pago no está disponible para este curso." };
 
   // Cupón de descuento (se vuelve a validar aquí aunque la página ya lo haya revisado).

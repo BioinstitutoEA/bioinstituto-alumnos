@@ -115,7 +115,7 @@ export function CourseFields({
           <select name="currency" defaultValue={course?.currency ?? "USD"} className="input">
             <option>USD</option><option>MXN</option><option>EUR</option><option>COP</option>
           </select>
-          <p className="mt-1 text-xs text-black/50">En dólares, la página de pago ofrece también pagar en pesos (tarjetas de México y Mercado Pago).</p>
+          <p className="mt-1 text-xs text-black/50">En dólares, la página de pago ofrece también pagar en pesos mexicanos y en euros (se calculan solos con el tipo de cambio).</p>
         </div>
         <details className="rounded-lg bg-black/[0.02] p-3 sm:col-span-3" open={!!(course?.price_full_mxn || course?.price_monthly_mxn)}>
           <summary className="cursor-pointer text-sm font-medium">Precio en pesos: automático (opcional: fijarlo a mano)</summary>

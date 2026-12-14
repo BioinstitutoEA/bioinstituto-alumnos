@@ -7,57 +7,69 @@ import { wixConfigured } from "@/lib/wix/api";
 import type { SyncSummary } from "@/lib/wix/sync";
 import { reprocessHotmart, reprocessWix, runWixSync } from "../actions";
 import { ActionForm } from "@/components/ActionForm";
-import { readFx, rateToMxn, toPesos } from "@/lib/payments/fx";
+import { convertUp, fixedConfig, rateFor, readFx } from "@/lib/payments/fx";
 import { recheckCheckout, saveFx } from "./actions";
 
 export const metadata = { title: "Pagos" };
 
-/** Cobro en pesos de los cursos en dólares: tipo de cambio automático o fijo. */
+const FX_TARGETS = [
+  { cur: "MXN", name: "pesos", field: "", example: "18.50", note: "tarjetas de México y Mercado Pago" },
+  { cur: "EUR", name: "euros", field: "eur_", example: "0.92", note: "tarjetas de Europa y PayPal" },
+] as const;
+
+/** Cobro en pesos y euros de los cursos en dólares: tipo de cambio automático o fijo. */
 async function FxPanel() {
-  const [{ fx, stored }, live] = await Promise.all([readFx(), rateToMxn("USD").catch(() => null)]);
-  const mode = fx.mode === "fixed" ? "fixed" : "auto";
-  const example = live ? toPesos(100, live.rate) : null;
+  const [{ fx, stored }, ...lives] = await Promise.all([readFx(), ...FX_TARGETS.map((t) => rateFor("USD", t.cur).catch(() => null))]);
   return (
     <section className="card">
-      <h2 className="h2 mb-1">Cobro en pesos (cursos en dólares)</h2>
+      <h2 className="h2 mb-1">Cobro en pesos y euros (cursos en dólares)</h2>
       <p className="mb-3 text-sm text-black/60">
-        En los cursos en dólares, la página de pago ofrece también <b>pagar en pesos mexicanos</b> (tarjetas de México y Mercado Pago).
-        El precio en pesos se calcula con este tipo de cambio y se redondea al peso. En una mensualidad, el monto en pesos queda fijo desde que la persona se inscribe.
+        En los cursos en dólares, la página de pago ofrece también <b>pagar en pesos mexicanos</b> y <b>en euros</b>.
+        El precio se calcula con estos tipos de cambio y se redondea hacia arriba (al peso o al euro). En una mensualidad, el monto queda fijo desde que la persona se inscribe.
       </p>
       {!stored && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Falta correr el SQL 0008 (tipo de cambio) en Supabase. Mientras tanto se usa el tipo de cambio automático.</p>}
-      <p className="mb-3 text-sm">
-        {live ? (
-          <>
-            Hoy: <b>1 USD = {live.rate.toFixed(2)} MXN</b>
-            {live.source === "auto" ? ` (automático${live.margin ? `, con ajuste de ${live.margin} %` : ""}${live.at ? `, actualizado ${fmtDate(live.at, true)}` : ""})` : " (fijo)"}.
-            {" "}Ejemplo: un curso de {money(100, "USD")} se cobra en {money(example, "MXN")}.
-          </>
-        ) : (
-          <span className="text-red-700">No se pudo consultar el tipo de cambio. Pon uno fijo para que siempre aparezca la opción en pesos.</span>
-        )}
-      </p>
-      <ActionForm action={saveFx} className="grid gap-3 sm:grid-cols-3">
-        <fieldset className="space-y-2 sm:col-span-3">
-          <label className="flex items-start gap-2 text-sm">
-            <input type="radio" name="mode" value="auto" defaultChecked={mode === "auto"} className="mt-1" />
-            <span><b>Automático</b>: tipo de cambio del día (se actualiza cada 12 horas).</span>
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="radio" name="mode" value="fixed" defaultChecked={mode === "fixed"} className="mt-1" />
-            <span><b>Fijo</b>: yo decido cuántos pesos vale 1 dólar.</span>
-          </label>
-        </fieldset>
-        <div>
-          <label className="label">Tipo de cambio fijo (pesos por 1 dólar)</label>
-          <input name="fixed_rate" type="number" step="0.01" min={1} defaultValue={fx.fixed_rate ?? ""} className="input" placeholder="p. ej. 18.50" />
-        </div>
-        <div>
-          <label className="label">Ajuste en automático (%)</label>
-          <input name="margin_percent" type="number" step="0.1" min={-20} max={50} defaultValue={fx.margin_percent ?? 0} className="input" />
-          <p className="mt-1 text-xs text-black/50">Opcional. P. ej. 3 = cobra 3 % más que el tipo de cambio del día.</p>
-        </div>
-        <div className="flex items-end">
-          <button className="btn-primary w-full">Guardar</button>
+      <ActionForm action={saveFx} className="space-y-4">
+        {FX_TARGETS.map((t, i) => {
+          const live = lives[i];
+          const cfg = fixedConfig(fx, t.cur);
+          return (
+            <fieldset key={t.cur} className="space-y-2 rounded-lg border border-black/10 p-3">
+              <legend className="px-1 text-sm font-medium">En {t.name} ({t.cur}) · {t.note}</legend>
+              <p className="text-sm">
+                {live ? (
+                  <>
+                    Hoy: <b>1 USD = {live.rate.toFixed(t.cur === "EUR" ? 4 : 2)} {t.cur}</b>
+                    {live.source === "auto" ? ` (automático${live.margin ? `, con ajuste de ${live.margin} %` : ""}${live.at ? `, actualizado ${fmtDate(live.at, true)}` : ""})` : " (fijo)"}.
+                    {" "}Ejemplo: {money(100, "USD")} → {money(convertUp(100, live.rate), t.cur)}.
+                  </>
+                ) : (
+                  <span className="text-red-700">No se pudo consultar el tipo de cambio. Pon uno fijo para que siempre aparezca la opción en {t.name}.</span>
+                )}
+              </p>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name={`${t.field}mode`} value="auto" defaultChecked={cfg.mode === "auto"} />
+                  <span><b>Automático</b> (tipo de cambio del día)</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name={`${t.field}mode`} value="fixed" defaultChecked={cfg.mode === "fixed"} />
+                  <span><b>Fijo</b></span>
+                </label>
+              </div>
+              <div className="max-w-xs">
+                <label className="label">Tipo de cambio fijo ({t.name} por 1 dólar)</label>
+                <input name={`${t.field}fixed_rate`} type="number" step="0.0001" min={0} defaultValue={cfg.fixed ?? ""} className="input" placeholder={`p. ej. ${t.example}`} />
+              </div>
+            </fieldset>
+          );
+        })}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="max-w-xs">
+            <label className="label">Ajuste en automático (%)</label>
+            <input name="margin_percent" type="number" step="0.1" min={-20} max={50} defaultValue={fx.margin_percent ?? 0} className="input" />
+            <p className="mt-1 text-xs text-black/50">Opcional, para pesos y euros. P. ej. 3 = cobra 3 % más que el tipo de cambio del día.</p>
+          </div>
+          <button className="btn-primary">Guardar</button>
         </div>
       </ActionForm>
     </section>

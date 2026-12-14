@@ -14,6 +14,10 @@ import { CheckoutOptions } from "./CheckoutOptions";
 
 export const dynamic = "force-dynamic";
 
+const EURO_COUNTRIES = new Set([
+  "AT", "BE", "HR", "CY", "EE", "FI", "FR", "DE", "GR", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PT", "SK", "SI", "ES", "AD", "MC", "SM", "VA", "ME", "XK",
+]);
+
 /** País del visitante según Netlify (encabezado x-nf-geo / x-country); null si no se sabe. */
 async function visitorCountry() {
   try {
@@ -57,28 +61,31 @@ export default async function EnrollPage({
   const course = await getCourse(slug);
   if (!course || (!course.price_monthly && !course.price_full)) notFound();
   const { profile } = await getSession();
-  // Precio opcional en pesos para cursos en otra moneda (el alumno elige en qué moneda pagar).
-  const { pesoPrices } = await import("@/lib/payments/fx");
-  const pesos = await pesoPrices(course).catch(() => null);
-  const hasPesos = !!pesos;
+  // Monedas para pagar: la principal del curso + pesos / euros convertidos con el tipo de cambio.
+  const { allAltPrices } = await import("@/lib/payments/fx");
+  const alts = await allAltPrices(course).catch(() => []);
+  const currencyOptions = [
+    { currency: course.currency.toUpperCase(), monthly: course.price_monthly, full: course.price_full },
+    ...alts.map((a) => ({ currency: a.currency, monthly: a.monthly, full: a.full })),
+  ];
   // Mercado Pago solo cobra en la moneda de su cuenta (en México: MXN).
-  let mpPrimary = true;
-  let mpPesos = true;
+  const mpOk: Record<string, boolean> = {};
   if (enabledProviders().includes("mercadopago")) {
     const { mpSupportsCurrency } = await import("@/lib/payments/mercadopago");
-    [mpPrimary, mpPesos] = await Promise.all([mpSupportsCurrency(course.currency), mpSupportsCurrency("MXN")]);
+    for (const o of currencyOptions) mpOk[o.currency] = await mpSupportsCurrency(o.currency);
   }
   const providerOptions = enabledProviders()
     .map((p) => ({
       id: p,
       label: PROVIDER_LABEL[p],
-      primary: p !== "mercadopago" || mpPrimary,
-      pesos: hasPesos && (p !== "mercadopago" || mpPesos),
+      currencies: currencyOptions.map((o) => o.currency).filter((c) => p !== "mercadopago" || mpOk[c]),
     }))
-    .filter((p) => p.primary || p.pesos);
+    .filter((p) => p.currencies.length > 0);
   const providers = providerOptions.map((p) => p.id);
-  // Desde México se propone pagar en pesos (las tarjetas mexicanas suelen rechazar cobros en dólares).
-  const fromMexico = hasPesos && (await visitorCountry()) === "MX";
+  // Se propone la moneda del país del visitante: México → pesos; zona euro → euros.
+  const country = alts.length ? await visitorCountry() : null;
+  const suggested = country === "MX" ? "MXN" : country && EURO_COUNTRIES.has(country) ? "EUR" : null;
+  const defaultCurrency = currencyOptions.some((o) => o.currency === suggested) ? suggested! : currencyOptions[0].currency;
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;
   const inPerson = course.modality === "in_person";
@@ -179,12 +186,8 @@ export default async function EnrollPage({
           <ActionForm action={startCheckout.bind(null, course.id)} className="space-y-4">
             <CheckoutOptions
               courseId={course.id}
-              currency={course.currency}
-              priceMonthly={course.price_monthly}
-              priceFull={course.price_full}
-              priceMonthlyMxn={pesos?.monthly ?? null}
-              priceFullMxn={pesos?.full ?? null}
-              defaultPesos={fromMexico}
+              currencies={currencyOptions}
+              defaultCurrency={defaultCurrency}
               providers={providerOptions}
               installmentsTotal={course.installments_total}
               inPerson={inPerson}
