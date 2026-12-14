@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { finishWebhook, logWebhook } from "@/lib/payments/fulfill";
+import { finishWebhook, logBadSignature, logWebhook } from "@/lib/payments/fulfill";
 import { handleStripeEvent } from "@/lib/payments/handlers/stripe";
 import { stripe } from "@/lib/payments/stripe";
 
@@ -9,6 +9,7 @@ export async function POST(req: Request) {
   try {
     event = stripe().webhooks.constructEvent(body, req.headers.get("stripe-signature") ?? "", process.env.STRIPE_WEBHOOK_SECRET!);
   } catch {
+    await logBadSignature("stripe", "Stripe envió un aviso pero la firma no coincide: revisa que STRIPE_WEBHOOK_SECRET en Netlify sea el \"Signing secret\" (whsec_…) de este mismo webhook, en modo real (no de prueba).");
     return NextResponse.json({ error: "firma inválida" }, { status: 400 });
   }
   const log = await logWebhook("stripe", event.id, event.type, event);

@@ -6,7 +6,7 @@ import { mp } from "../mercadopago";
 type Json = any;
 
 /** Pago confirmado en Mercado Pago (curso completo o mensualidad). Siempre se consulta la API para confirmar. */
-async function processPayment(paymentId: string, preapprovalId?: string | null) {
+export async function processPayment(paymentId: string, preapprovalId?: string | null) {
   const p: Json = await mp(`/v1/payments/${paymentId}`);
 
   if (p.status === "refunded" || p.status === "charged_back") {

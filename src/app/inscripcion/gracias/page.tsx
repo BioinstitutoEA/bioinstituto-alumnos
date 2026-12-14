@@ -15,7 +15,12 @@ function maskEmail(email: string) {
 
 export default async function ThanksPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { c } = await searchParams;
-  const checkout = await getCheckout(c);
+  let checkout = await getCheckout(c);
+  // Si el aviso automático del medio de pago no ha llegado, se le pregunta directamente.
+  if (checkout && checkout.status !== "paid") {
+    const { confirmCheckout } = await import("@/lib/payments/confirm");
+    if ((await confirmCheckout(checkout)) === "paid") checkout = await getCheckout(c);
+  }
   if (!checkout) {
     return (
       <div className="card mx-auto max-w-lg text-center">

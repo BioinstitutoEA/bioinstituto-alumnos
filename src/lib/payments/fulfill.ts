@@ -219,6 +219,14 @@ export async function logWebhook(provider: AnyProvider, eventId: string, eventTy
   return { id: prev!.id as string, skip: prev!.status === "processed" || prev!.status === "ignored" };
 }
 
+/** Aviso con firma inválida: queda uno por día en Admin → Pagos → "Avisos con error" para poder corregir la llave. */
+export async function logBadSignature(provider: AnyProvider, message: string) {
+  await createAdminClient()
+    .from("webhook_events")
+    .insert({ provider, event_id: `firma-invalida:${new Date().toISOString().slice(0, 10)}`, event_type: "aviso rechazado (firma inválida)", status: "error", error: message })
+    .then(() => undefined);
+}
+
 export async function finishWebhook(id: string, status: "processed" | "ignored" | "error", error?: string) {
   await createAdminClient().from("webhook_events").update({ status, error: error ?? null }).eq("id", id);
 }

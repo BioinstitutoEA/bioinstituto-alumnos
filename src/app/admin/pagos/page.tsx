@@ -8,7 +8,7 @@ import type { SyncSummary } from "@/lib/wix/sync";
 import { reprocessHotmart, reprocessWix, runWixSync } from "../actions";
 import { ActionForm } from "@/components/ActionForm";
 import { readFx, rateToMxn, toPesos } from "@/lib/payments/fx";
-import { saveFx } from "./actions";
+import { recheckCheckout, saveFx } from "./actions";
 
 export const metadata = { title: "Pagos" };
 
@@ -129,9 +129,9 @@ export default async function PaymentsPage() {
 
       <section className="card overflow-x-auto p-0">
         <h2 className="h2 px-5 pt-4">Pagos iniciados sin completar</h2>
-        <p className="px-5 text-xs text-black/50">Personas que empezaron a pagar en la plataforma y no terminaron: útil para darles seguimiento por WhatsApp.</p>
+        <p className="px-5 text-xs text-black/50">Personas que empezaron a pagar en la plataforma y no terminaron: útil para darles seguimiento por WhatsApp. Si alguien dice que sí pagó, usa <b>Revisar pago</b>: se le pregunta a Stripe / Mercado Pago y, si el cobro existe, se inscribe y le llega su correo de acceso.</p>
         <table className="table mt-2">
-          <thead><tr><th>Fecha</th><th>Nombre</th><th>Correo / WhatsApp</th><th>Curso o evento</th><th>Opción</th><th>Medio</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Nombre</th><th>Correo / WhatsApp</th><th>Curso o evento</th><th>Opción</th><th>Medio</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {(checkouts as Any[] ?? []).map((c) => (
               <tr key={c.id}>
@@ -142,9 +142,16 @@ export default async function PaymentsPage() {
                 <td>{c.kind === "full" ? "Completo" : "Mensual"} · {money(c.amount, c.currency)}</td>
                 <td>{PROVIDER_LABEL[c.provider]}</td>
                 <td><Badge tone={c.status === "failed" ? "bad" : "warn"}>{c.status === "pending" ? "Pendiente" : c.status === "failed" ? "Falló" : "Cancelado"}</Badge></td>
+                <td>
+                  {c.status === "pending" && (c.provider === "stripe" || c.provider === "mercadopago") && (
+                    <form action={recheckCheckout.bind(null, c.id)}>
+                      <button className="btn-secondary whitespace-nowrap">Revisar pago</button>
+                    </form>
+                  )}
+                </td>
               </tr>
             ))}
-            {(checkouts ?? []).length === 0 && <tr><td colSpan={7} className="text-black/50">Nada pendiente.</td></tr>}
+            {(checkouts ?? []).length === 0 && <tr><td colSpan={8} className="text-black/50">Nada pendiente.</td></tr>}
           </tbody>
         </table>
       </section>

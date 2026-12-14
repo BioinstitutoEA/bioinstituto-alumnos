@@ -29,3 +29,13 @@ export async function saveFx(_: ActionResult, fd: FormData): Promise<ActionResul
   revalidatePath("/admin/pagos");
   return { ok: "Tipo de cambio guardado. Los precios en pesos ya usan este valor." };
 }
+
+/** Pregunta al medio de pago si un intento pendiente ya se cobró y, si sí, inscribe al alumno. */
+export async function recheckCheckout(checkoutId: string) {
+  await assertAdmin();
+  const { getCheckout } = await import("@/lib/payments/fulfill");
+  const { confirmCheckout } = await import("@/lib/payments/confirm");
+  const checkout = await getCheckout(checkoutId);
+  if (checkout) await confirmCheckout(checkout, { force: true });
+  revalidatePath("/admin/pagos");
+}
