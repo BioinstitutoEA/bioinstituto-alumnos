@@ -20,11 +20,7 @@ export async function saveSalesPage(courseId: string, _: ActionResult, fd: FormD
   const { supabase } = await assertAdmin();
   const { error } = await supabase
     .from("courses")
-    .update({
-      cover_url: strOrNull(fd, "cover_url"),
-      short_description: strOrNull(fd, "short_description"),
-      sales_blocks: parseBlocks(fd.get("sales_blocks")),
-    })
+    .update({ sales_blocks: parseBlocks(fd.get("sales_blocks")) })
     .eq("id", courseId);
   if (error) return { error: error.message };
   refresh(courseId);

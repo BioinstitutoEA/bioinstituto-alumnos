@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
-import { BlocksEditor, ImageField } from "@/components/BlocksEditor";
+import { BlocksEditor } from "@/components/BlocksEditor";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { accessInfo } from "@/lib/access";
 import { requireAdmin, siteUrl } from "@/lib/auth";
@@ -411,16 +411,13 @@ export default async function CourseAdminPage({ params, searchParams }: { params
             </p>
           </div>
           <ActionForm action={saveSalesPage.bind(null, id)} className="space-y-4">
+            <p className="rounded-lg bg-brand-soft p-3 text-sm text-black/70">
+              La <strong>portada (16:9), la frase, la reseña y las 2 imágenes cuadradas</strong> se ponen en la pestaña{" "}
+              <a href={`/admin/cursos/${id}?tab=datos`} className="link">Datos y precios</a>. Aquí puedes agregar, si quieres, más contenido debajo de la
+              reseña: testimonios, preguntas frecuentes, videos, botones… Si no agregas nada, la página queda solo con la reseña.
+            </p>
             <div>
-              <label className="label">Imagen de portada</label>
-              <ImageField name="cover_url" initial={course.cover_url} />
-            </div>
-            <div>
-              <label className="label">Frase principal</label>
-              <input name="short_description" defaultValue={course.short_description ?? ""} className="input" placeholder="p. ej. Descubre el origen emocional de tus síntomas" />
-            </div>
-            <div>
-              <label className="label">Contenido</label>
+              <label className="label">Contenido adicional (opcional)</label>
               <BlocksEditor name="sales_blocks" initial={course.sales_blocks ?? []} />
             </div>
             <div className="flex flex-wrap items-center gap-3">

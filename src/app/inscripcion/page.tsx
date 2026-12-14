@@ -47,7 +47,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         {courses.map((c) => (
           <Link key={c.id} href={`/inscripcion/${c.slug}`} className="card flex flex-col gap-2 p-0 transition hover:shadow-md">
             <div
-              className="h-32 rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
+              className="aspect-video rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
               style={c.cover_url ? { backgroundImage: `url(${c.cover_url})` } : undefined}
             />
             <div className="space-y-1 px-5 pb-5">

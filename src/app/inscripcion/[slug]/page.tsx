@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Course } from "@/lib/types";
 import { cloneOpen } from "@/lib/clone/access";
 import { BlocksView } from "@/components/BlocksView";
+import { RichText } from "@/components/RichText";
 import { startCheckout } from "../actions";
 import { CheckoutOptions } from "./CheckoutOptions";
 
@@ -54,6 +55,7 @@ export default async function EnrollPage({
     : [{ data: null }, { count: 0 }];
   const includedCourses = ((items ?? []) as unknown as { course: { title: string } | null }[]).map((i) => i.course?.title).filter(Boolean) as string[];
 
+  const extras = (course.extra_images ?? []).filter((x) => x?.url).slice(0, 2);
   const canBuy = left !== 0 && providers.length > 0;
   const fromPrice = course.price_monthly
     ? `${money(course.price_monthly, course.currency)} al mes`
@@ -66,9 +68,9 @@ export default async function EnrollPage({
       <section className="min-w-0 space-y-5">
         {course.cover_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={course.cover_url} alt="" className="aspect-[16/8] w-full rounded-2xl object-cover shadow-sm" />
+          <img src={course.cover_url} alt="" className="aspect-video w-full rounded-2xl object-cover shadow-sm" />
         ) : (
-          <div className="aspect-[16/6] w-full rounded-2xl bg-gradient-to-br from-brand-dark via-brand to-accent" />
+          <div className="aspect-[16/5] w-full rounded-2xl bg-gradient-to-br from-brand-dark via-brand to-accent" />
         )}
         <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{course.title}</h1>
         {course.short_description && <p className="text-lg text-black/70">{course.short_description}</p>}
@@ -97,11 +99,19 @@ export default async function EnrollPage({
           {!membership && course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
           {clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
         </ul>
-        {course.sales_blocks?.length ? (
-          <BlocksView blocks={course.sales_blocks} className="pt-2" />
-        ) : (
-          course.description && <p className="whitespace-pre-line text-black/70">{course.description}</p>
+        {course.description && <RichText text={course.description} className="pt-1 text-black/75" />}
+        {extras.length > 0 && (
+          <div className={`grid gap-4 ${extras.length > 1 ? "sm:grid-cols-2" : "max-w-sm"}`}>
+            {extras.map((img, i) => (
+              <figure key={i} className="space-y-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img.url} alt={img.caption ?? ""} className="aspect-square w-full rounded-2xl object-cover shadow-sm" />
+                {img.caption && <figcaption className="text-center text-sm text-black/70">{img.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
         )}
+        {course.sales_blocks?.length ? <BlocksView blocks={course.sales_blocks} className="pt-2" /> : null}
         {membership && (includedCourses.length > 0 || (videoCount ?? 0) > 0 || clone) && (
           <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
             <h2 className="mb-2 font-semibold text-brand">Tu membresía incluye</h2>

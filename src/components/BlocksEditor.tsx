@@ -170,7 +170,17 @@ function Repeater<T>({
 }
 
 /** Imagen: subir desde la computadora o pegar un enlace. */
-export function ImageInput({ value, onChange, compact }: { value: string; onChange: (url: string) => void; compact?: boolean }) {
+export function ImageInput({
+  value,
+  onChange,
+  compact,
+  aspect,
+}: {
+  value: string;
+  onChange: (url: string) => void;
+  compact?: boolean;
+  aspect?: "video" | "square";
+}) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -194,7 +204,17 @@ export function ImageInput({ value, onChange, compact }: { value: string; onChan
     <div className="space-y-2">
       {value && !compact && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={value} alt="" className="max-h-48 rounded-lg border border-black/10 object-contain" />
+        <img
+          src={value}
+          alt=""
+          className={
+            aspect === "video"
+              ? "aspect-video w-full max-w-md rounded-lg border border-black/10 object-cover"
+              : aspect === "square"
+                ? "aspect-square w-40 rounded-lg border border-black/10 object-cover"
+                : "max-h-48 rounded-lg border border-black/10 object-contain"
+          }
+        />
       )}
       <div className="flex flex-wrap items-center gap-2">
         {value && compact && (
@@ -220,12 +240,12 @@ export function ImageInput({ value, onChange, compact }: { value: string; onChan
 }
 
 /** Campo de imagen para un formulario normal (guarda la URL en un campo oculto). */
-export function ImageField({ name, initial }: { name: string; initial: string | null }) {
+export function ImageField({ name, initial, aspect }: { name: string; initial: string | null; aspect?: "video" | "square" }) {
   const [url, setUrl] = useState(initial ?? "");
   return (
     <>
       <input type="hidden" name={name} value={url} />
-      <ImageInput value={url} onChange={setUrl} />
+      <ImageInput value={url} onChange={setUrl} aspect={aspect} />
     </>
   );
 }

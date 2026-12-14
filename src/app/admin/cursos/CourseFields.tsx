@@ -1,3 +1,4 @@
+import { ImageField } from "@/components/BlocksEditor";
 import { toDateTimeInput } from "@/lib/format";
 import type { Course } from "@/lib/types";
 import type { WixPlan } from "@/lib/wix/api";
@@ -55,11 +56,50 @@ export function CourseFields({
         <label className="label">Cupo</label>
         <input type="number" min={1} name="capacity" defaultValue={course?.capacity ?? ""} className="input" placeholder="vacío = sin límite" />
       </div>
-      <div className="sm:col-span-2">
-        <label className="label">Frase corta (se ve en el catálogo y en la página de venta)</label>
-        <input name="short_description" defaultValue={course?.short_description ?? ""} className="input" />
-        <p className="mt-1 text-xs text-black/50">Las imágenes, textos y testimonios de la página de venta se arman en la pestaña “Página de venta”.</p>
-      </div>
+      <fieldset className="space-y-4 rounded-lg border border-black/10 p-3 sm:col-span-2">
+        <legend className="px-1 text-xs text-black/60">Portada y reseña (se ven en la página de pago y en el catálogo)</legend>
+        <div>
+          <label className="label">Imagen de portada (horizontal 16:9)</label>
+          <ImageField name="cover_url" initial={course?.cover_url ?? null} aspect="video" />
+          <p className="mt-1 text-xs text-black/50">Medida recomendada: 1920 × 1080 o 1280 × 720 px (JPG o PNG, máximo 10 MB). Si no pones una, se usa un fondo con tus colores.</p>
+        </div>
+        <div>
+          <label className="label">Frase corta</label>
+          <input name="short_description" defaultValue={course?.short_description ?? ""} className="input" maxLength={200} placeholder="p. ej. Descubre el origen emocional de tus síntomas" />
+        </div>
+        <div>
+          <label className="label">Reseña del curso</label>
+          <textarea
+            name="description"
+            rows={7}
+            defaultValue={course?.description ?? ""}
+            className="input"
+            placeholder={"De qué trata, a quién va dirigido, qué incluye, fechas y horarios…\n\n- Puedes hacer viñetas con un guion\n**Negritas** con dos asteriscos"}
+          />
+          <p className="mt-1 text-xs text-black/50">Formato: línea en blanco = párrafo nuevo · <code>- </code> viñeta · <code>**negritas**</code> · <code>## Subtítulo</code>.</p>
+        </div>
+        <div>
+          <span className="label">Imágenes adicionales (opcionales, cuadradas)</span>
+          <p className="mb-2 text-xs text-black/50">
+            Para un cupón, una promoción u otra información. Medida recomendada: 1080 × 1080 px. Solo aparecen las que subas.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[0, 1].map((i) => (
+              <div key={i} className="space-y-2 rounded-lg bg-black/[0.02] p-3">
+                <div className="text-xs font-medium text-black/60">Imagen {i + 1}</div>
+                <ImageField name={`extra_image_${i}`} initial={course?.extra_images?.[i]?.url ?? null} aspect="square" />
+                <input
+                  name={`extra_caption_${i}`}
+                  defaultValue={course?.extra_images?.[i]?.caption ?? ""}
+                  className="input"
+                  maxLength={200}
+                  placeholder="Texto debajo de la imagen (opcional)"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      </fieldset>
       <fieldset className="grid gap-3 rounded-lg border border-black/10 p-3 sm:col-span-2 sm:grid-cols-3">
         <legend className="px-1 text-xs text-black/60">Venta en esta plataforma</legend>
         <div>

@@ -96,7 +96,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           return (
             <div key={r.id} className="card flex flex-col gap-3 p-0">
               <div
-                className="h-28 rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
+                className="aspect-video rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
                 style={r.course.cover_url ? { backgroundImage: `url(${r.course.cover_url})` } : undefined}
               />
               <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
@@ -139,7 +139,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {included.map(({ membership_id, course }) => (
               <div key={course!.id} className="card flex flex-col gap-3 p-0">
                 <div
-                  className="h-28 rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
+                  className="aspect-video rounded-t-xl bg-gradient-to-br from-brand to-accent bg-cover bg-center"
                   style={course!.cover_url ? { backgroundImage: `url(${course!.cover_url})` } : undefined}
                 />
                 <div className="flex flex-1 flex-col gap-3 px-5 pb-5">

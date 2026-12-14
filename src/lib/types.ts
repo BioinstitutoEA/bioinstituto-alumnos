@@ -45,6 +45,8 @@ export interface Course {
   published: boolean;
   created_at: string;
   sales_blocks: Block[];
+  /** Hasta 2 imágenes cuadradas opcionales (cupones, avisos) con texto opcional. */
+  extra_images: { url: string; caption: string | null }[] | null;
   welcome_blocks: Block[];
   reminder_sent_at: string | null;
 }

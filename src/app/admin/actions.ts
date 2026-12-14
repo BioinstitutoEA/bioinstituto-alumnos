@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { assertAdmin, siteUrl } from "@/lib/auth";
 import { endOfDayInTz, localDateTimeInTz, slugify, toDateTimeInput } from "@/lib/format";
+import { safeUrl } from "@/lib/blocks";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult, Modality, Plan } from "@/lib/types";
 import { parseLessonLines, parseYouTubeId } from "@/lib/youtube";
@@ -180,6 +181,15 @@ function wixPlanIds(fd: FormData) {
   return [...new Set([...fromChecks, ...fromText].map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
 }
 
+/** Hasta 2 imágenes adicionales; las vacías no se guardan. */
+function extraImages(fd: FormData) {
+  return [0, 1]
+    .map((i) => ({ url: safeUrl(str(fd, `extra_image_${i}`)), caption: str(fd, `extra_caption_${i}`).slice(0, 200) || null }))
+    .filter((x): x is { url: string; caption: string | null } => !!x.url);
+}
+
+const columnMissing = (msg: string) => (msg.includes("extra_images") ? "Falta correr el SQL 0006 (imágenes adicionales) en Supabase." : msg);
+
 function courseFields(fd: FormData) {
   return {
     title: str(fd, "title"),
@@ -199,10 +209,11 @@ function courseFields(fd: FormData) {
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),
     wix_plan_ids: wixPlanIds(fd),
-    // Estos campos se editan en "Página de venta"; aquí solo se guardan si vienen en el formulario.
+    // Portada y reseña: solo se guardan si vienen en el formulario.
     ...(fd.has("short_description") ? { short_description: strOrNull(fd, "short_description") } : {}),
     ...(fd.has("description") ? { description: strOrNull(fd, "description") } : {}),
     ...(fd.has("cover_url") ? { cover_url: strOrNull(fd, "cover_url") } : {}),
+    ...(fd.has("extra_image_0") ? { extra_images: extraImages(fd) } : {}),
   };
 }
 
@@ -231,7 +242,7 @@ export async function createCourse(_: ActionResult, fd: FormData): Promise<Actio
     coupon = parsed.row;
   }
   const { data, error } = await supabase.from("courses").insert({ ...fields, slug }).select("id").single();
-  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : columnMissing(error.message) };
   await syncMembershipItems(supabase, data.id, fd, fields.modality === "membership");
   if (coupon) {
     const { error: cErr } = await supabase.from("coupons").insert({ course_id: data.id, ...coupon });
@@ -265,7 +276,7 @@ export async function updateCourse(courseId: string, _: ActionResult, fd: FormDa
       ...(dateChanged ? { reminder_sent_at: null } : {}),
     })
     .eq("id", courseId);
-  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : error.message };
+  if (error) return { error: error.code === "23505" ? "Ya existe un curso con esa dirección (slug)." : columnMissing(error.message) };
   const itemsError = await syncMembershipItems(supabase, courseId, fd, fields.modality === "membership");
   if (itemsError) return { error: `Curso guardado, pero no se pudo guardar lo que incluye: ${itemsError}` };
   revalidatePath(`/admin/cursos/${courseId}`);

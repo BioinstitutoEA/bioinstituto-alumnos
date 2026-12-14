@@ -1,3 +1,4 @@
+import { RichText } from "@/components/RichText";
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
@@ -217,7 +218,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {hasAccess && course.description && !course.welcome_blocks?.length && (
         <section className="card">
           <h2 className="h2 mb-2">Acerca del curso</h2>
-          <p className="whitespace-pre-line text-sm text-black/70">{course.description}</p>
+          <RichText text={course.description} className="text-sm text-black/70" />
         </section>
       )}
     </div>
