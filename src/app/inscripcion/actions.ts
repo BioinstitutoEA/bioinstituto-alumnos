@@ -114,9 +114,22 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
     url = res.url;
     await admin.from("checkouts").update({ provider_ref: res.ref }).eq("id", checkout.id);
   } catch (e) {
-    console.error("startCheckout", provider, e);
+    const detail = String(e instanceof Error ? e.message : e).slice(0, 900);
+    console.error("startCheckout", provider, detail);
     await admin.from("checkouts").update({ status: "failed" }).eq("id", checkout.id);
-    return { error: "No se pudo conectar con el medio de pago. Intenta de nuevo o elige otra forma de pago." };
+    // Queda en Admin → Pagos → "Avisos con error" para poder ver la causa exacta.
+    await admin
+      .from("webhook_events")
+      .insert({
+        provider,
+        event_id: `checkout:${checkout.id}`,
+        event_type: `no se pudo abrir el pago (${kind === "full" ? "pago completo" : "mensualidad"}) · ${email}`,
+        status: "error",
+        error: detail,
+      })
+      .then(({ error: logErr }) => logErr && console.error("log checkout error", logErr.message));
+    const hint = paymentErrorHint(provider, detail);
+    return { error: `No se pudo conectar con el medio de pago${hint ? `: ${hint}` : ""}. Intenta de nuevo o elige otra forma de pago.` };
   }
   redirect(url);
 }
@@ -136,4 +149,21 @@ export async function setFirstPassword(checkoutId: string, _: ActionResult, fd: 
   const { error: e2 } = await supabase.auth.signInWithPassword({ email: acc.email, password });
   if (e2) redirect("/login");
   redirect("/?bienvenida=1");
+}
+
+/** Explicación corta de los errores más comunes del procesador (se muestra en la página de pago). */
+function paymentErrorHint(provider: string, detail: string) {
+  const d = detail.toLowerCase();
+  if (provider === "mercadopago") {
+    if (d.includes("same") || d.includes("collector") || d.includes("yourself") || d.includes("mismo"))
+      return "el correo es el mismo de la cuenta de Mercado Pago que recibe los pagos; usa otro correo";
+    if (d.includes("→ 401") || d.includes("invalid_token") || d.includes("invalid access token") || d.includes("unauthorized"))
+      return "Mercado Pago no aceptó la llave de acceso configurada";
+    if (d.includes("payer_email") || d.includes("email")) return "Mercado Pago no aceptó el correo";
+    if (d.includes("amount") || d.includes("transaction_amount")) return "Mercado Pago no aceptó el monto";
+    if (d.includes("test")) return "la cuenta de Mercado Pago está en modo de prueba";
+  }
+  if (provider === "paypal" && (d.includes("→ 401") || d.includes("invalid_client"))) return "PayPal no aceptó las llaves configuradas";
+  if (provider === "stripe" && d.includes("api key")) return "Stripe no aceptó la llave configurada";
+  return "";
 }

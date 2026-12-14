@@ -30,7 +30,7 @@ export default async function PaymentsPage() {
       {(events ?? []).length > 0 && (
         <section className="card border-red-200">
           <h2 className="h2 mb-1 text-red-800">Avisos con error ({events!.length})</h2>
-          <p className="mb-3 text-xs text-black/60">Pagos que llegaron pero no se pudieron aplicar (p. ej. producto de Hotmart sin curso, o contacto de Wix sin correo). Corrige la causa y presiona Reprocesar, o inscribe al alumno manualmente.</p>
+          <p className="mb-3 text-xs text-black/60">Pagos que no se pudieron abrir o aplicar. El texto en rojo es la respuesta exacta del medio de pago: si no la entiendes, mándasela a soporte. Si alguien sí pagó y no quedó inscrito, inscríbelo manualmente.</p>
           <ul className="divide-y divide-black/5 text-sm">
             {(events as Any[]).map((e) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
