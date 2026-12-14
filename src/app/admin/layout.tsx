@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin/cursos", label: "Cursos y eventos" },
   { href: "/admin/bienvenida", label: "Bienvenida" },
   { href: "/admin/pagos", label: "Pagos" },
+  { href: "/admin/legal", label: "Textos legales" },
   { href: "/admin/clon", label: "Clon de Erik" },
 ];
 

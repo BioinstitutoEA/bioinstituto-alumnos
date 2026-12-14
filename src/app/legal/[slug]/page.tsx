@@ -1,62 +1,54 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/Brand";
+import { RichText } from "@/components/RichText";
+import { fmtDate } from "@/lib/format";
+import { LEGAL_DOCS, LEGAL_TITLE, renderLegal, type LegalDoc, type LegalSettings } from "@/lib/legal";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-/**
- * BORRADORES. Revísalos con tu asesor legal/contable y reemplaza el texto antes de abrir inscripciones.
- * Stripe y PayPal exigen que estas páginas existan y sean accesibles.
- */
-const DOCS: Record<string, { title: string; body: string[] }> = {
-  terminos: {
-    title: "Términos y condiciones",
-    body: [
-      "Al inscribirte a un curso de Bioinstituto Erik Arias aceptas estos términos.",
-      "Acceso: tu cuenta es personal e intransferible. Compartir tu usuario, contraseña, las grabaciones o el enlace de las clases en vivo puede causar la cancelación del acceso sin reembolso.",
-      "Mensualidades: en la modalidad de pago mensual el cobro se realiza automáticamente cada mes con el medio de pago que elegiste. Si un pago no se realiza, el acceso a la plataforma se suspende hasta que se registre el pago. Al completar todas las mensualidades del curso conservas acceso permanente a las grabaciones.",
-      "Pago completo: incluye acceso permanente a las grabaciones del curso.",
-      "Contenido: todo el material es propiedad de Bioinstituto Erik Arias y es solo para uso personal y educativo.",
-      "Cambios: Bioinstituto Erik Arias puede modificar fechas u horarios de las sesiones en vivo, avisando con anticipación a los alumnos.",
-    ],
-  },
-  privacidad: {
-    title: "Aviso de privacidad",
-    body: [
-      "Bioinstituto Erik Arias es responsable del tratamiento de tus datos personales (nombre, correo electrónico, teléfono e historial académico y de pagos).",
-      "Finalidades: darte acceso a la plataforma, administrar tus inscripciones y pagos, y enviarte comunicaciones sobre tus cursos.",
-      "Los datos de tu tarjeta no se almacenan en esta plataforma: los procesan directamente Stripe, Mercado Pago, PayPal o Hotmart.",
-      "Puedes ejercer tus derechos de acceso, rectificación, cancelación u oposición (ARCO) escribiendo al correo de contacto de Bioinstituto Erik Arias.",
-    ],
-  },
-  reembolsos: {
-    title: "Política de reembolsos",
-    body: [
-      "Puedes solicitar la cancelación de tu inscripción escribiendo al correo de contacto de Bioinstituto Erik Arias.",
-      "Mensualidades: puedes cancelar el cobro automático en cualquier momento; el acceso se mantiene hasta el final del periodo ya pagado. Los meses ya pagados no son reembolsables.",
-      "Pago completo: [define aquí el plazo, p. ej. 7 días naturales desde la compra si no has visto más de X clases].",
-      "Un reembolso o contracargo retira el acceso al curso correspondiente.",
-    ],
-  },
-};
+/** Términos, aviso de privacidad y reembolsos. Se editan en Admin → Textos legales. */
+export const revalidate = 300;
+
+const isDoc = (s: string): s is LegalDoc => (LEGAL_DOCS as readonly string[]).includes(s);
+
+async function loadLegal(): Promise<LegalSettings | null> {
+  try {
+    const { data } = await createAdminClient().from("site_settings").select("legal").eq("id", 1).maybeSingle<{ legal: LegalSettings }>();
+    return data?.legal ?? null;
+  } catch {
+    return null; // sin la columna (falta el SQL 0005) se muestran los textos sugeridos
+  }
+}
 
 export function generateStaticParams() {
-  return Object.keys(DOCS).map((slug) => ({ slug }));
+  return LEGAL_DOCS.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  return { title: DOCS[(await params).slug]?.title ?? "Legal" };
+  const slug = (await params).slug;
+  return { title: isDoc(slug) ? LEGAL_TITLE[slug] : "Legal" };
 }
 
 export default async function LegalPage({ params }: { params: Promise<{ slug: string }> }) {
-  const doc = DOCS[(await params).slug];
-  if (!doc) notFound();
+  const slug = (await params).slug;
+  if (!isDoc(slug)) notFound();
+  const settings = await loadLegal();
+  const updated = settings?.updated?.[slug];
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-10">
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <Brand />
-      <article className="card space-y-3">
-        <h1 className="h1">{doc.title}</h1>
-        {doc.body.map((p, i) => (
-          <p key={i} className="text-sm leading-relaxed text-black/75">{p}</p>
-        ))}
+      <article className="card space-y-4">
+        <div>
+          <h1 className="h1">{LEGAL_TITLE[slug]}</h1>
+          {updated && <p className="mt-1 text-xs text-black/50">Última actualización: {fmtDate(updated)}</p>}
+        </div>
+        <RichText text={renderLegal(slug, settings)} className="legal space-y-3 text-sm leading-relaxed text-black/75" />
       </article>
+      <nav className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {LEGAL_DOCS.filter((d) => d !== slug).map((d) => (
+          <Link key={d} href={`/legal/${d}`} className="link">{LEGAL_TITLE[d]}</Link>
+        ))}
+      </nav>
     </main>
   );
 }
