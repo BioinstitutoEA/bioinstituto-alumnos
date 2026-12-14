@@ -188,7 +188,27 @@ function extraImages(fd: FormData) {
     .filter((x): x is { url: string; caption: string | null } => !!x.url);
 }
 
-const columnMissing = (msg: string) => (msg.includes("extra_images") ? "Falta correr el SQL 0006 (imágenes adicionales) en Supabase." : msg);
+const columnMissing = (msg: string) =>
+  msg.includes("extra_images")
+    ? "Falta correr el SQL 0006 (imágenes adicionales) en Supabase."
+    : msg.includes("_mxn")
+      ? "Falta correr el SQL 0007 (precio en pesos) en Supabase."
+      : msg;
+
+const priceOrNull = (fd: FormData, k: string) => (Number(str(fd, k)) > 0 ? Math.round(Number(str(fd, k)) * 100) / 100 : null);
+
+/** Precio en pesos: solo se guarda si viene en el formulario (y se vacía si la moneda ya es MXN). */
+function mxnPrices(fd: FormData) {
+  if (!fd.has("price_full_mxn") && !fd.has("price_monthly_mxn")) return {};
+  const isMxn = (str(fd, "currency") || "MXN").toUpperCase() === "MXN";
+  const row = {
+    price_full_mxn: isMxn ? null : priceOrNull(fd, "price_full_mxn"),
+    price_monthly_mxn: isMxn ? null : priceOrNull(fd, "price_monthly_mxn"),
+  };
+  // Sin precios en pesos ni antes ni ahora: no tocar las columnas (así funciona aunque falte el SQL 0007).
+  if (row.price_full_mxn === null && row.price_monthly_mxn === null && fd.get("mxn_prev") !== "1") return {};
+  return row;
+}
 
 function courseFields(fd: FormData) {
   return {
@@ -205,6 +225,7 @@ function courseFields(fd: FormData) {
     price_monthly: Number(str(fd, "price_monthly")) > 0 ? Number(str(fd, "price_monthly")) : null,
     price_full: Number(str(fd, "price_full")) > 0 ? Number(str(fd, "price_full")) : null,
     currency: str(fd, "currency") || "MXN",
+    ...mxnPrices(fd),
     enrollment_open: fd.get("enrollment_open") === "on",
     renew_url: strOrNull(fd, "renew_url"),
     hotmart_product_id: strOrNull(fd, "hotmart_product_id"),

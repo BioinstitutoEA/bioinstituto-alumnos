@@ -55,7 +55,7 @@ export async function createMpCheckout(c: CheckoutRow, course: Course) {
   const base = siteUrl();
   const acc = await mpAccountCurrency();
   if (acc && acc !== c.currency.toUpperCase()) {
-    throw new Error(`Moneda no aceptada: tu cuenta de Mercado Pago cobra en ${acc} y este curso está en ${c.currency}.`);
+    throw new Error(`Moneda no aceptada: tu cuenta de Mercado Pago cobra en ${acc} y este pago está en ${c.currency}.`);
   }
   const success = `${base}/inscripcion/gracias?c=${c.id}`;
   if (c.kind === "full") {

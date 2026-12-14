@@ -50,9 +50,34 @@ const link = (links: { rel: string; href: string }[] | undefined, ...rels: strin
 async function ensurePlan(course: Course, amount: number, currency: string, coupon: Coupon | null) {
   const cycles = course.modality === "membership" ? 0 : course.installments_total; // 0 = sin fin
   const key = `${amount.toFixed(2)}|${currency}|${cycles}`;
+  const admin = createAdminClient();
+  // Con el SQL 0007: un plan por cupón + monto + moneda, guardados juntos en el curso (dólares y pesos conviven).
+  const plans = course.paypal_plans;
+  const mapKey = `${coupon?.id ?? "base"}|${key}`;
+  if (plans && typeof plans === "object") {
+    if (plans[mapKey]) return plans[mapKey];
+    const id = await createPlan(course, amount, currency, cycles, coupon, admin);
+    const { data: fresh } = await admin.from("courses").select("paypal_plans").eq("id", course.id).maybeSingle<{ paypal_plans: Record<string, string> | null }>();
+    await admin.from("courses").update({ paypal_plans: { ...(fresh?.paypal_plans ?? {}), [mapKey]: id } }).eq("id", course.id);
+    return id;
+  }
+
+  // Sin el SQL 0007: un solo plan guardado en el curso (o en el cupón); se regenera si cambia el precio.
   const holder = coupon ?? course;
   if (holder.paypal_plan_id && holder.paypal_plan_key === key) return holder.paypal_plan_id;
-  const admin = createAdminClient();
+  const planId = await createPlan(course, amount, currency, cycles, coupon, admin);
+  if (holder.paypal_plan_id) {
+    await pp(`/v1/billing/plans/${holder.paypal_plan_id}/deactivate`, { method: "POST" }).catch(() => {});
+  }
+  if (coupon) {
+    await admin.from("coupons").update({ paypal_plan_id: planId, paypal_plan_key: key }).eq("id", coupon.id);
+  } else {
+    await admin.from("courses").update({ paypal_plan_id: planId, paypal_plan_key: key }).eq("id", course.id);
+  }
+  return planId;
+}
+
+async function createPlan(course: Course, amount: number, currency: string, cycles: number, coupon: Coupon | null, admin: ReturnType<typeof createAdminClient>) {
 
   let productId = course.paypal_product_id;
   if (!productId) {
@@ -67,7 +92,7 @@ async function ensurePlan(course: Course, amount: number, currency: string, coup
     method: "POST",
     body: JSON.stringify({
       product_id: productId,
-      name: `${course.title} — mensualidad${coupon ? ` (cupón ${coupon.code})` : ""}`.slice(0, 127),
+      name: `${course.title} — mensualidad ${currency}${coupon ? ` (cupón ${coupon.code})` : ""}`.slice(0, 127),
       status: "ACTIVE",
       billing_cycles: [
         {
@@ -81,14 +106,6 @@ async function ensurePlan(course: Course, amount: number, currency: string, coup
       payment_preferences: { auto_bill_outstanding: true, setup_fee_failure_action: "CANCEL", payment_failure_threshold: 1 },
     }),
   });
-  if (holder.paypal_plan_id) {
-    await pp(`/v1/billing/plans/${holder.paypal_plan_id}/deactivate`, { method: "POST" }).catch(() => {});
-  }
-  if (coupon) {
-    await admin.from("coupons").update({ paypal_plan_id: plan.id, paypal_plan_key: key }).eq("id", coupon.id);
-  } else {
-    await admin.from("courses").update({ paypal_plan_id: plan.id, paypal_plan_key: key }).eq("id", course.id);
-  }
   return plan.id;
 }
 

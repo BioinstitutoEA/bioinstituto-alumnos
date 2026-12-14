@@ -37,11 +37,16 @@ export interface Course {
   price_monthly: number | null;
   price_full: number | null;
   currency: string;
+  /** Precios opcionales en pesos (MXN) cuando la moneda principal es otra. */
+  price_monthly_mxn?: number | null;
+  price_full_mxn?: number | null;
   enrollment_open: boolean;
   includes_clone: boolean;
   paypal_product_id: string | null;
   paypal_plan_id: string | null;
   paypal_plan_key: string | null;
+  /** Planes mensuales de PayPal por clave (cupón|monto|moneda|pagos). Falta si no se corrió el SQL 0007. */
+  paypal_plans?: Record<string, string> | null;
   published: boolean;
   created_at: string;
   sales_blocks: Block[];

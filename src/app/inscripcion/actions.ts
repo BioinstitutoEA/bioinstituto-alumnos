@@ -51,7 +51,11 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
     if ((taken ?? 0) >= course.capacity) return { error: "Lo sentimos, el cupo está lleno." };
   }
 
-  const listAmount = kind === "full" ? course.price_full : course.price_monthly;
+  // Moneda: la principal del curso, o pesos si el alumno los eligió y el curso tiene precio en pesos.
+  const mxnAmount = kind === "full" ? course.price_full_mxn : course.price_monthly_mxn;
+  const inPesos = str(fd, "pay_currency") === "MXN" && course.currency.toUpperCase() !== "MXN" && Number(mxnAmount) > 0;
+  const currency = inPesos ? "MXN" : course.currency;
+  const listAmount = inPesos ? Number(mxnAmount) : kind === "full" ? course.price_full : course.price_monthly;
   if (!listAmount || listAmount <= 0) return { error: "Esta opción de pago no está disponible para este curso." };
 
   // Cupón de descuento (se vuelve a validar aquí aunque la página ya lo haya revisado).
@@ -70,7 +74,7 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   if (amount <= 0) {
     const { data: free, error: freeErr } = await admin
       .from("checkouts")
-      .insert({ course_id: course.id, kind: "full", provider: "cupon", email, full_name, phone, amount: 0, currency: course.currency, ...couponFields })
+      .insert({ course_id: course.id, kind: "full", provider: "cupon", email, full_name, phone, amount: 0, currency, ...couponFields })
       .select("*")
       .single<CheckoutRow>();
     if (freeErr || !free) return { error: "No se pudo completar la inscripción. Intenta de nuevo." };
@@ -85,7 +89,7 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
         kind: "full",
         externalPaymentId: `cupon-${free.id}`,
         amount: 0,
-        currency: course.currency,
+        currency,
         checkoutId: free.id,
         raw: { coupon: coupon?.code },
       });
@@ -98,11 +102,11 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   }
 
   if (!enabledProviders().includes(provider)) return { error: "Elige una forma de pago." };
-  if (amount < (course.currency.toUpperCase() === "MXN" ? 10 : 1)) return { error: "El monto con descuento es demasiado bajo para cobrarse en línea. Escríbenos." };
+  if (amount < (currency.toUpperCase() === "MXN" ? 10 : 1)) return { error: "El monto con descuento es demasiado bajo para cobrarse en línea. Escríbenos." };
 
   const { data: checkout, error } = await admin
     .from("checkouts")
-    .insert({ course_id: course.id, kind, provider, email, full_name, phone, amount, currency: course.currency, ...couponFields })
+    .insert({ course_id: course.id, kind, provider, email, full_name, phone, amount, currency, ...couponFields })
     .select("*")
     .single<CheckoutRow>();
   if (error || !checkout) return { error: "No se pudo iniciar el pago. Intenta de nuevo." };
@@ -156,7 +160,7 @@ function paymentErrorHint(provider: string, detail: string) {
   const d = detail.toLowerCase();
   if (provider === "mercadopago") {
     if (d.includes("currency") || d.includes("moneda"))
-      return "Mercado Pago no acepta la moneda de este curso (solo cobra en la moneda de tu cuenta, en México: MXN)";
+      return "Mercado Pago solo cobra en pesos mexicanos (MXN); si el curso tiene opción en pesos, elígela";
     if (d.includes("same") || d.includes("collector") || d.includes("yourself") || d.includes("mismo"))
       return "el correo es el mismo de la cuenta de Mercado Pago que recibe los pagos; usa otro correo";
     if (d.includes("→ 401") || d.includes("invalid_token") || d.includes("invalid access token") || d.includes("unauthorized"))

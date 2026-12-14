@@ -115,7 +115,26 @@ export function CourseFields({
           <select name="currency" defaultValue={course?.currency ?? "MXN"} className="input">
             <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
           </select>
-          <p className="mt-1 text-xs text-black/50">Mercado Pago solo cobra en pesos (MXN). En otra moneda solo se ofrecen tarjeta (Stripe) y PayPal.</p>
+          <p className="mt-1 text-xs text-black/50">Mercado Pago solo cobra en pesos (MXN). Si eliges otra moneda, llena abajo el precio en pesos.</p>
+        </div>
+        <div className="space-y-2 rounded-lg bg-black/[0.02] p-3 sm:col-span-3">
+          <div className="text-sm font-medium">Precio en pesos mexicanos (opcional)</div>
+          {!!(course?.price_full_mxn || course?.price_monthly_mxn) && <input type="hidden" name="mxn_prev" value="1" />}
+          <p className="text-xs text-black/60">
+            Solo si la moneda de arriba <b>no</b> es MXN (p. ej. dólares). En la página de pago la persona podrá elegir
+            &quot;Pagar en dólares&quot; o &quot;Pagar en pesos&quot;. Las tarjetas mexicanas y Mercado Pago necesitan pesos.
+            Vacío = solo se cobra en la moneda de arriba.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label">Precio completo en pesos (MXN)</label>
+              <input type="number" step="0.01" min={0} name="price_full_mxn" defaultValue={course?.price_full_mxn ?? ""} className="input" placeholder="vacío = sin opción en pesos" />
+            </div>
+            <div>
+              <label className="label">Mensualidad en pesos (MXN)</label>
+              <input type="number" step="0.01" min={0} name="price_monthly_mxn" defaultValue={course?.price_monthly_mxn ?? ""} className="input" placeholder="vacío = sin opción en pesos" />
+            </div>
+          </div>
         </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-3">
           <input type="checkbox" name="enrollment_open" defaultChecked={course?.enrollment_open ?? false} />

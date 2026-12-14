@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { getSession } from "@/lib/auth";
@@ -12,6 +13,21 @@ import { startCheckout } from "../actions";
 import { CheckoutOptions } from "./CheckoutOptions";
 
 export const dynamic = "force-dynamic";
+
+/** País del visitante según Netlify (encabezado x-nf-geo / x-country); null si no se sabe. */
+async function visitorCountry() {
+  try {
+    const h = await headers();
+    const geo = h.get("x-nf-geo");
+    if (geo) {
+      const parsed = JSON.parse(Buffer.from(geo, "base64").toString("utf8")) as { country?: { code?: string } };
+      if (parsed.country?.code) return parsed.country.code.toUpperCase();
+    }
+    return h.get("x-country")?.toUpperCase() ?? null;
+  } catch {
+    return null;
+  }
+}
 
 async function getCourse(slug: string) {
   const { data } = await createAdminClient()
@@ -41,11 +57,26 @@ export default async function EnrollPage({
   const course = await getCourse(slug);
   if (!course || (!course.price_monthly && !course.price_full)) notFound();
   const { profile } = await getSession();
-  let providers = enabledProviders();
-  if (providers.includes("mercadopago")) {
+  // Precio opcional en pesos para cursos en otra moneda (el alumno elige en qué moneda pagar).
+  const hasPesos = course.currency.toUpperCase() !== "MXN" && !!(Number(course.price_full_mxn) > 0 || Number(course.price_monthly_mxn) > 0);
+  // Mercado Pago solo cobra en la moneda de su cuenta (en México: MXN).
+  let mpPrimary = true;
+  let mpPesos = true;
+  if (enabledProviders().includes("mercadopago")) {
     const { mpSupportsCurrency } = await import("@/lib/payments/mercadopago");
-    if (!(await mpSupportsCurrency(course.currency))) providers = providers.filter((p) => p !== "mercadopago");
+    [mpPrimary, mpPesos] = await Promise.all([mpSupportsCurrency(course.currency), mpSupportsCurrency("MXN")]);
   }
+  const providerOptions = enabledProviders()
+    .map((p) => ({
+      id: p,
+      label: PROVIDER_LABEL[p],
+      primary: p !== "mercadopago" || mpPrimary,
+      pesos: hasPesos && (p !== "mercadopago" || mpPesos),
+    }))
+    .filter((p) => p.primary || p.pesos);
+  const providers = providerOptions.map((p) => p.id);
+  // Desde México se propone pagar en pesos (las tarjetas mexicanas suelen rechazar cobros en dólares).
+  const fromMexico = hasPesos && (await visitorCountry()) === "MX";
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;
   const inPerson = course.modality === "in_person";
@@ -149,32 +180,28 @@ export default async function EnrollPage({
               currency={course.currency}
               priceMonthly={course.price_monthly}
               priceFull={course.price_full}
+              priceMonthlyMxn={hasPesos && Number(course.price_monthly_mxn) > 0 ? Number(course.price_monthly_mxn) : null}
+              priceFullMxn={hasPesos && Number(course.price_full_mxn) > 0 ? Number(course.price_full_mxn) : null}
+              defaultPesos={fromMexico}
+              providers={providerOptions}
               installmentsTotal={course.installments_total}
               inPerson={inPerson}
               membership={membership}
               initialCode={cupon?.slice(0, 30)}
-            />
-            <div>
-              <label className="label" htmlFor="full_name">Nombre completo</label>
-              <input className="input" id="full_name" name="full_name" defaultValue={profile?.full_name ?? ""} required />
-            </div>
-            <div>
-              <label className="label" htmlFor="email">Correo (aquí recibirás tu {inPerson ? "boleto" : "acceso"})</label>
-              <input className="input" id="email" name="email" type="email" defaultValue={profile?.email ?? ""} required />
-            </div>
-            <div>
-              <label className="label" htmlFor="phone">WhatsApp</label>
-              <input className="input" id="phone" name="phone" defaultValue={profile?.phone ?? ""} />
-            </div>
-            <fieldset className="space-y-2">
-              <legend className="label">Pagar con</legend>
-              {providers.map((p, i) => (
-                <label key={p} className="flex cursor-pointer items-center gap-3 rounded-lg border border-black/10 p-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
-                  <input type="radio" name="provider" value={p} defaultChecked={i === 0} />
-                  {PROVIDER_LABEL[p]}
-                </label>
-              ))}
-            </fieldset>
+            >
+              <div>
+                <label className="label" htmlFor="full_name">Nombre completo</label>
+                <input className="input" id="full_name" name="full_name" defaultValue={profile?.full_name ?? ""} required />
+              </div>
+              <div>
+                <label className="label" htmlFor="email">Correo (aquí recibirás tu {inPerson ? "boleto" : "acceso"})</label>
+                <input className="input" id="email" name="email" type="email" defaultValue={profile?.email ?? ""} required />
+              </div>
+              <div>
+                <label className="label" htmlFor="phone">WhatsApp</label>
+                <input className="input" id="phone" name="phone" defaultValue={profile?.phone ?? ""} />
+              </div>
+            </CheckoutOptions>
             <label className="flex items-start gap-2 text-xs text-black/70">
               <input type="checkbox" name="accept" required className="mt-0.5" />
               <span>
