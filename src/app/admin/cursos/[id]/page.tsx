@@ -5,7 +5,8 @@ import { Badge } from "@/components/Badge";
 import { BlocksEditor, ImageField } from "@/components/BlocksEditor";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { accessInfo } from "@/lib/access";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, siteUrl } from "@/lib/auth";
+import { CopyLink } from "@/components/CopyLink";
 import { fmtDate, toDateTimeInput } from "@/lib/format";
 import type { Course, CourseLive, CourseMaterial, CourseModule, CourseVenue, Enrollment, Lesson, Profile } from "@/lib/types";
 import { ticketCode } from "@/lib/email/purchase";
@@ -79,6 +80,22 @@ export default async function CourseAdminPage({ params, searchParams }: { params
           <a href={`/inscripcion/${course.slug}`} target="_blank" className="link">Ver página de venta ↗</a>
         </div>
       </div>
+
+      <section className="card space-y-2 border border-brand/20 bg-brand-soft/60">
+        <h2 className="font-semibold text-brand">Enlace de pago para compartir</h2>
+        <CopyLink url={`${siteUrl()}/inscripcion/${course.slug}`} />
+        {course.published && course.enrollment_open ? (
+          <p className="text-xs text-black/60">
+            Ponlo en tus botones “Inscríbete”, páginas de aterrizaje, WhatsApp y redes. Para un enlace con cupón incluido, ve a la pestaña “Cupones”.
+          </p>
+        ) : (
+          <p className="text-sm text-amber-800">
+            El enlace todavía no abre para el público: en “Datos y precios” marca {!course.enrollment_open && <strong>A la venta</strong>}
+            {!course.enrollment_open && !course.published && " y "}
+            {!course.published && <strong>Publicado</strong>} y guarda.
+          </p>
+        )}
+      </section>
 
       <nav className="flex flex-wrap gap-1 border-b border-black/10">
         {TABS.map((t) => (
