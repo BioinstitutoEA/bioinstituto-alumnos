@@ -117,7 +117,7 @@ export function ChatClient(props: {
     <section className="card flex min-h-[70vh] flex-col p-0">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 px-5 py-3">
         <div>
-          <h1 className="font-semibold">Clon de Erik Arias</h1>
+          <h1 className="font-semibold">Pregúntale a Erik (Clon IA de Erik Arias)</h1>
           <p className="text-xs text-black/50">Inteligencia artificial entrenada con las enseñanzas de Erik · no sustituye atención médica</p>
         </div>
         {freeLeft !== null && !blocked && <span className="text-xs text-black/50">Mensajes gratis: {Math.max(0, freeLeft)}</span>}
@@ -145,7 +145,7 @@ export function ChatClient(props: {
       {blocked ? (
         <div className="space-y-2 border-t border-black/5 bg-brand-soft px-5 py-4 text-sm">
           <p className="font-medium text-brand">{BLOCK_TEXT[blocked]}</p>
-          <p className="text-black/70">Para seguir consultando con el clon de Erik sin límite, activa la membresía.</p>
+          <p className="text-black/70">Para seguir consultando en Pregúntale a Erik sin límite, activa la membresía.</p>
           {props.membershipHref ? (
             <a href={props.membershipHref} className="btn-primary">Obtener la membresía</a>
           ) : (

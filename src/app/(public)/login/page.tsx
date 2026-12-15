@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </p>
       {showClone && (
         <p className="mt-2 text-center text-sm">
-          <Link href="/consulta" className="link">¿Vienes a la consulta con el clon de Erik? Entra con tu correo</Link>
+          <Link href="/consulta" className="link">¿Vienes a Pregúntale a Erik? Entra con tu correo</Link>
         </p>
       )}
     </>

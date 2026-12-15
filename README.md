@@ -84,6 +84,8 @@ Ejemplo: *Membresía Clon* (solo chat) · *Membresía Alumno* (chat + 2 cursos g
 
 ## Clon de Erik (chat con IA)
 
+En la página pública se llama **Pregúntale a Erik (Clon IA de Erik Arias)**; en el panel de administración sigue apareciendo como *Clon de Erik*.
+
 Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y situaciones, y responde con su enfoque, en primera persona. Funciona con **Claude** (Anthropic, modelo Claude Opus 5.5).
 
 > **Estado actual: preparado pero oculto.** Mientras no esté la llave de IA y no lo marques como *Abierto al público*, ningún alumno ve enlaces al clon y `/consulta` muestra “Muy pronto”.

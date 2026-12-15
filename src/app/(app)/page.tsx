@@ -74,7 +74,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {showClone && (
       <Link href="/clon" className="card flex flex-wrap items-center justify-between gap-3 border-brand/20 bg-brand-soft hover:border-brand/40">
         <div>
-          <div className="font-semibold text-brand">Consulta con el clon de Erik</div>
+          <div className="font-semibold text-brand">Pregúntale a Erik (Clon IA de Erik Arias)</div>
           <p className="text-sm text-black/60">Pregúntale sobre tus síntomas y lo que estás viviendo. Inteligencia artificial con el enfoque de Erik.</p>
         </div>
         <span className="btn-primary">Abrir chat</span>
