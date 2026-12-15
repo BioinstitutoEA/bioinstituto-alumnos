@@ -92,9 +92,11 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 - **Gratis:** **1 consulta** por persona (por correo), de hasta N mensajes (tú eliges, por defecto 6). Lo garantiza la base de datos.
 - **Ilimitado:** con cualquier membresía o curso vigente que tenga marcada la casilla *“Incluye el clon de Erik”* (con un tope diario anti-abuso, por defecto 60 mensajes).
 - Al terminarse la consulta gratis, aparece el botón **“Obtener la membresía”** que lleva a la membresía que elijas.
-- **Admin → Clon de Erik:** abrir/cerrar al público, escribir la **personalidad** de Erik, subir su **material** (transcripciones de clases, preguntas frecuentes, artículos; texto o archivos .txt/.md/.srt), ver todas las consultas y el **costo aproximado** del mes.
+- **Admin → Clon de Erik:** abrir/cerrar al público, pegar el **documento maestro** de Erik (identidad, método PEA, voz y jerarquía de fuentes), subir su **biblioteca**, ver todas las consultas y el **costo aproximado** del mes.
+- **Biblioteca con buscador:** libros, diccionarios y transcripciones (PDF con texto, .txt, .md, .srt, .vtt; muchos archivos a la vez) se parten en fichas y el clon busca solo las que necesita en cada pregunta (búsqueda en español de la base de datos, sin otro servicio ni llave). Cada archivo se marca como *Obra de Erik*, *Clases y videos de Erik*, *Nueva Medicina Germánica* u *Otros autores (solo apoyo)*; los resultados siempre traen primero lo de Erik. Los archivos de **sesiones personales o familiares se omiten solos** al subir, para proteger a los consultantes.
+- **Textos siempre presentes:** para avisos cortos o preguntas frecuentes que el clon debe tener siempre a la mano.
 - **Seguridad incluida (no se puede quitar):** dice que es una IA y no Erik en persona; no da diagnósticos médicos; nunca sugiere dejar o cambiar un tratamiento; ante señales de urgencia manda al 911; ante crisis o ideas de hacerse daño da la Línea de la Vida (800 911 2000). Antes de la primera consulta, la persona acepta estas condiciones.
-- **Costo:** se paga a Anthropic por uso. Como referencia, una consulta típica de 6 mensajes cuesta centavos de dólar; crece con la cantidad de material que subas. Lo ves en *Admin → Clon de Erik*.
+- **Costo:** se paga a Anthropic por uso. Como referencia, cada mensaje cuesta de 5 a 8 centavos de dólar (instrucciones en caché + las fichas encontradas + la respuesta); el tamaño de la biblioteca no cambia el costo. Lo ves en *Admin → Clon de Erik*.
 
 ## Fases
 
@@ -131,7 +133,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 2. **SQL Editor → New query:** pega todo el contenido de `supabase/migrations/0001_init.sql` y pulsa **Run**.
    Luego, en otra consulta nueva, pega `supabase/migrations/0002_grants.sql` y pulsa **Run**. Da los permisos sobre las tablas, que los proyectos nuevos de Supabase ya no ponen solos.
    Por último, en otra consulta nueva, pega `supabase/migrations/0003_salon.sql` y pulsa **Run**. Crea módulos, materiales, bienvenidas, página de venta y los espacios de archivos (`publico` y `materiales`). Se puede volver a correr sin problema.
-   Y en otra consulta nueva, `supabase/migrations/0004_cupones.sql`: cupones de descuento. Luego `0005_legal.sql`: textos legales editables (Admin → Textos legales). Y `0006_imagenes.sql`: imágenes adicionales del curso. Y `0007_pesos.sql` + `0008_tipo_cambio.sql`: cobro en pesos de los cursos en dólares (el precio en pesos se calcula con el tipo de cambio de Admin → Pagos).
+   Y en otra consulta nueva, `supabase/migrations/0004_cupones.sql`: cupones de descuento. Luego `0005_legal.sql`: textos legales editables (Admin → Textos legales). Y `0006_imagenes.sql`: imágenes adicionales del curso. Y `0007_pesos.sql` + `0008_tipo_cambio.sql`: cobro en pesos de los cursos en dólares (el precio en pesos se calcula con el tipo de cambio de Admin → Pagos). Y `0009_clon_biblioteca.sql`: biblioteca y buscador del clon de Erik.
 3. **Authentication → Sign In / Providers:**
    - desactiva **"Allow new users to sign up"** (solo tú das de alta alumnos);
    - deja *Email* activado.
@@ -221,8 +223,9 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 2. *API Keys → Create Key* → copia la llave → en Netlify: `ANTHROPIC_API_KEY`. **No la pegues en ningún chat.**
 3. Vuelve a publicar el sitio (Netlify → *Deploys → Trigger deploy*).
    Nota: Netlify puede poner por su cuenta `ANTHROPIC_API_KEY` (su *AI Gateway*, cobrado en créditos de Netlify). Si usas tu propia llave, la tuya tiene prioridad. Mientras el clon esté cerrado al público, nadie más que el admin lo ve.
-4. En *Admin → Clon de Erik*: escribe la personalidad, sube material, pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
-5. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto Erik Arias. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
+4. En Supabase → *SQL Editor*, corre `supabase/migrations/0009_clon_biblioteca.sql` (crea la biblioteca y el buscador).
+5. En *Admin → Clon de Erik*: pega tu documento maestro, sube la biblioteca (tu diccionario y libros como *Obra de Erik*, las transcripciones como *Clases y videos*, los textos de Hamer como *NMG*, los demás diccionarios como *Otros autores*), pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
+6. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto Erik Arias. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
 
 > Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
 

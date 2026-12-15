@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCloneStatus } from "@/lib/clone/access";
 import { claudeConfigured, CLONE_MODEL, friendlyClaudeError, streamCloneReply } from "@/lib/clone/claude";
 import { buildSystemPrompt, REFUSAL_TEXT } from "@/lib/clone/prompt";
+import { SEARCH_TOOL, SEARCH_TOOL_NAME, searchLibrary } from "@/lib/clone/search";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { CloneConversation, CloneDocument, CloneMessage, Profile } from "@/lib/types";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_CHARS = 4000;
+/** Búsquedas en la biblioteca por respuesta. */
+const MAX_SEARCHES = 3;
 
 /** Respuesta de error que la pantalla del chat sabe mostrar. */
 function fail(status: number, code: string, error: string) {
@@ -102,10 +105,12 @@ export async function POST(request: NextRequest) {
   }
 
   // ---------- Llamada a Claude ----------
+  // Solo los textos "siempre presentes" van en las instrucciones; la biblioteca se consulta con la herramienta de búsqueda.
   const { data: docs } = await admin
     .from("clone_documents")
     .select("title, content")
     .eq("enabled", true)
+    .eq("mode", "prompt")
     .order("position")
     .order("created_at");
   const system = buildSystemPrompt(settings, (docs ?? []) as Pick<CloneDocument, "title" | "content">[]);
@@ -117,17 +122,53 @@ export async function POST(request: NextRequest) {
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       let streamed = "";
+      const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
       try {
-        const reply = streamCloneReply(system, messages);
-        for await (const event of reply) {
-          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-            streamed += event.delta.text;
-            send({ t: event.delta.text });
+        let final: Anthropic.Beta.BetaMessage | null = null;
+        // Cada vuelta: el clon responde o pide buscar en la biblioteca. Se agrega su respuesta tal cual
+        // (incluido su razonamiento) y los resultados, sin editar lo anterior.
+        for (let round = 0; ; round++) {
+          // Las herramientas no cambian entre vueltas (cambiarlas rompería el caché y el razonamiento guardado).
+          const reply = streamCloneReply(system, messages, [SEARCH_TOOL]);
+          for await (const event of reply) {
+            if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+              streamed += event.delta.text;
+              send({ t: event.delta.text });
+            }
           }
+          final = await reply.finalMessage();
+          usage.input += final.usage.input_tokens ?? 0;
+          usage.output += final.usage.output_tokens ?? 0;
+          usage.cacheRead += final.usage.cache_read_input_tokens ?? 0;
+          usage.cacheWrite += final.usage.cache_creation_input_tokens ?? 0;
+          if (final.stop_reason !== "tool_use") break;
+
+          const calls = final.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+          messages.push({ role: "assistant", content: final.content });
+          send({ s: "Revisando mi material…" });
+          const results = await Promise.all(
+            calls.map(async (c): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
+              const query = (c.input as { consulta?: unknown } | null)?.consulta;
+              if (c.name !== SEARCH_TOOL_NAME || typeof query !== "string" || !query.trim()) {
+                return { type: "tool_result", tool_use_id: c.id, content: "Consulta inválida: manda {\"consulta\": \"palabras clave\"}.", is_error: true };
+              }
+              if (round >= MAX_SEARCHES) {
+                return { type: "tool_result", tool_use_id: c.id, content: "Ya no hay más búsquedas en esta respuesta. Responde con lo que encontraste.", is_error: true };
+              }
+              try {
+                return { type: "tool_result", tool_use_id: c.id, content: await searchLibrary(query.slice(0, 300)) };
+              } catch (e) {
+                console.error("clone search", e);
+                return { type: "tool_result", tool_use_id: c.id, content: "La biblioteca no respondió. Responde con los principios generales del PEA.", is_error: true };
+              }
+            }),
+          );
+          messages.push({ role: "user", content: results });
+          if (round > MAX_SEARCHES) break; // tope de seguridad: no más vueltas
         }
-        const final = await reply.finalMessage();
+
         let answer: string;
-        if (final.stop_reason === "refusal") {
+        if (!final || final.stop_reason === "refusal") {
           answer = REFUSAL_TEXT; // se descarta cualquier texto parcial
         } else {
           answer = final.content
@@ -144,11 +185,11 @@ export async function POST(request: NextRequest) {
           user_id: user.id,
           role: "assistant",
           content: answer,
-          model: final.model,
-          input_tokens: final.usage.input_tokens ?? 0,
-          output_tokens: final.usage.output_tokens ?? 0,
-          cache_read_tokens: final.usage.cache_read_input_tokens ?? 0,
-          cache_write_tokens: final.usage.cache_creation_input_tokens ?? 0,
+          model: final?.model ?? CLONE_MODEL,
+          input_tokens: usage.input,
+          output_tokens: usage.output,
+          cache_read_tokens: usage.cacheRead,
+          cache_write_tokens: usage.cacheWrite,
         });
         await admin.from("clone_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
         send({ done: true, conversationId });

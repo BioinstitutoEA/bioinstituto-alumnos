@@ -29,11 +29,12 @@ function anthropic() {
 
 /**
  * Pide la respuesta del clon en streaming.
- * - El system prompt (reglas + personalidad + material de Erik) se guarda en caché para que cada mensaje cueste menos.
+ * - El system prompt (reglas + documento maestro + textos fijos) y la herramienta de búsqueda se guardan en caché
+ *   para que cada mensaje cueste menos.
  * - Si los filtros de seguridad del modelo rechazan la petición, la API reintenta sola con el modelo
  *   de respaldo que Anthropic recomienda (fallbacks: "default").
  */
-export function streamCloneReply(system: string, messages: Anthropic.Beta.BetaMessageParam[]) {
+export function streamCloneReply(system: string, messages: Anthropic.Beta.BetaMessageParam[], tools: Anthropic.Beta.BetaToolUnion[] = []) {
   return anthropic().beta.messages.stream({
     model: CLONE_MODEL,
     max_tokens: MAX_TOKENS,
@@ -43,6 +44,7 @@ export function streamCloneReply(system: string, messages: Anthropic.Beta.BetaMe
     output_config: { effort: CLONE_EFFORT },
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
     cache_control: { type: "ephemeral" }, // también guarda en caché la conversación hasta el último mensaje
+    tools,
     messages,
   });
 }
