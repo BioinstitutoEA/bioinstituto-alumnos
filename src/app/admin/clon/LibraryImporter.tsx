@@ -2,22 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { chunkText, cleanSubtitles, type Chunk } from "@/lib/clone/chunk";
-import { baseName, PRIVATE_NAME, TIERS } from "@/lib/clone/tiers";
+import { chunkText, prepareTranscript, scrubNames, type Chunk } from "@/lib/clone/chunk";
+import { baseName, INTERNAL_NAME, TIERS } from "@/lib/clone/tiers";
 import { abortLibraryDocument, addLibraryChunks, finishLibraryDocument, startLibraryDocument } from "./library-actions";
 
 const ACCEPT = ".pdf,.txt,.md,.markdown,.srt,.vtt";
 const BATCH = 150;
+/** Las transcripciones con consultantes se anonimizan en el servidor, de 8 en 8 fichas. */
+const ANON_BATCH = 8;
 
-async function readFileText(file: File): Promise<string> {
+async function readFileText(file: File) {
   if (/\.pdf$/i.test(file.name)) {
     const { extractText, getDocumentProxy } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()));
     const { text } = await extractText(pdf, { mergePages: false });
-    return (text as string[]).join("\n\n");
+    return { text: (text as string[]).join("\n\n"), needsAnonymization: false, names: [] as string[] };
   }
-  const text = await file.text();
-  return /\.(srt|vtt)$/i.test(file.name) ? cleanSubtitles(text) : text;
+  return prepareTranscript(await file.text());
 }
 
 
@@ -30,20 +31,24 @@ export function LibraryImporter() {
   const [log, setLog] = useState<string[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
 
-  const accepted = files.filter((f) => !PRIVATE_NAME.test(f.name));
-  const skipped = files.filter((f) => PRIVATE_NAME.test(f.name));
+  const accepted = files.filter((f) => !INTERNAL_NAME.test(f.name));
 
-  async function importOne(file: File, docTitle: string) {
+  async function importOne(file: File, title: string) {
+    let docTitle = title;
     setProgress(`Leyendo “${file.name}”…`);
-    const text = await readFileText(file);
+    const { text, needsAnonymization, names } = await readFileText(file);
+    if (needsAnonymization) docTitle = scrubNames(docTitle, names);
     const chunks: Chunk[] = chunkText(text, docTitle);
+    const batch = needsAnonymization ? ANON_BATCH : BATCH;
     if (!chunks.length) throw new Error(`“${file.name}” no tiene texto que se pueda leer (¿es un PDF escaneado?).`);
-    const start = await startLibraryDocument({ title: docTitle, tier, sourceName: file.name, chars: text.length });
+    const start = await startLibraryDocument({ title: docTitle, tier, sourceName: needsAnonymization ? docTitle : file.name, chars: text.length });
     if (start.error || !start.id) throw new Error(start.error || "No se pudo crear el documento.");
     try {
-      for (let i = 0; i < chunks.length; i += BATCH) {
-        setProgress(`Subiendo “${docTitle}”: ${Math.min(i + BATCH, chunks.length)} de ${chunks.length} fichas…`);
-        const r = await addLibraryChunks(start.id, i, chunks.slice(i, i + BATCH));
+      for (let i = 0; i < chunks.length; i += batch) {
+        setProgress(
+          `${needsAnonymization ? "Quitando datos de consultantes y subiendo" : "Subiendo"} “${docTitle}”: ${Math.min(i + batch, chunks.length)} de ${chunks.length} fichas…`,
+        );
+        const r = await addLibraryChunks(start.id, i, chunks.slice(i, i + batch), needsAnonymization ? names : null);
         if (r.error) throw new Error(r.error);
       }
       const done = await finishLibraryDocument(start.id);
@@ -105,13 +110,10 @@ export function LibraryImporter() {
           ))}
         </select>
       </div>
-      {skipped.length > 0 && (
-        <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">
-          Se omiten {skipped.length} archivo(s) de sesiones personales o familiares, para proteger los datos de tus consultantes:{" "}
-          {skipped.slice(0, 5).map((f) => f.name).join(", ")}
-          {skipped.length > 5 ? "…" : ""}
-        </p>
-      )}
+      <p className="text-xs text-black/50">
+        Las sesiones y clases donde hablan consultantes o alumnos se guardan sin sus nombres ni datos personales: el clon aprende cómo llevas la
+        consulta, no la historia de la persona.
+      </p>
       <button type="button" className="btn-primary" disabled={busy || !accepted.length} onClick={run}>
         {busy ? "Subiendo…" : accepted.length > 1 ? `Subir ${accepted.length} archivos` : "Subir"}
       </button>

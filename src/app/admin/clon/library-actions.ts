@@ -36,9 +36,20 @@ export async function startLibraryDocument(input: { title: string; tier: number;
   return { id: data.id };
 }
 
-export async function addLibraryChunks(documentId: string, startPosition: number, chunks: Chunk[]): Promise<Result> {
+export async function addLibraryChunks(documentId: string, startPosition: number, chunks: Chunk[], anonymizeNames: string[] | null = null): Promise<Result> {
   const { supabase } = await assertAdmin();
   if (!Array.isArray(chunks) || chunks.length > MAX_BATCH) return { error: "Tanda inválida." };
+  if (anonymizeNames) {
+    // Transcripción con consultantes: se quitan sus datos antes de guardar; si falla, no se guarda nada.
+    if (chunks.length > 16) return { error: "Tanda inválida." };
+    const { anonymizeChunks, anonymizerConfigured } = await import("@/lib/clone/anonymize");
+    if (!anonymizerConfigured()) return { error: "Falta la llave de Anthropic para quitar los datos de los consultantes." };
+    try {
+      chunks = await anonymizeChunks(chunks, anonymizeNames.map(String).slice(0, 50));
+    } catch (e) {
+      return { error: `No se pudieron quitar los datos personales: ${(e as Error).message}` };
+    }
+  }
   const rows = chunks
     .map((c, i) => ({
       document_id: documentId,
