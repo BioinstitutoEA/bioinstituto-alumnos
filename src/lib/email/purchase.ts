@@ -58,7 +58,7 @@ ${btn(url, "Ver mi boleto")}`;
   if (course.modality === "membership") {
     const body = `${hello}
 <p>${opts.update ? "Te compartimos la información de tu membresía" : "¡Bienvenido(a) a tu membresía"} <strong>${esc(course.title)}</strong>.</p>
-${clone ? `<p>Ya puedes consultar al clon de Erik sin límite: cuéntale tus síntomas o lo que estás viviendo.</p>${btn(`${siteUrl()}/clon`, "Abrir el chat con el clon de Erik")}` : btn(url, "Entrar a la academia")}
+${clone ? `<p>Ya puedes consultar sin límite en Pregúntale a Erik (Clon IA de Erik Arias): cuéntale tus síntomas o lo que estás viviendo.</p>${btn(`${siteUrl()}/clon`, "Abrir Pregúntale a Erik")}` : btn(url, "Entrar a la academia")}
 <p style="font-size:13px;color:#6b7a7e">Si es tu primera vez, revisa también el correo para crear tu contraseña. Puedes cancelar la renovación cuando quieras desde “Mi cuenta”.</p>`;
     return { to: profile.email, subject: `${opts.update ? "Tu membresía" : "Membresía activada"}: ${course.title}`, html: layout(course.title, body) };
   }
@@ -74,7 +74,7 @@ ${row("Próxima sesión", live?.next_session_at ? esc(fmtDate(live.next_session_
 <p>En la academia encuentras ${course.modality === "live" ? "el enlace permanente de Zoom, " : ""}las grabaciones y los materiales.
 Si es tu primera vez, revisa también el correo para crear tu contraseña.</p>
 ${btn(url, "Entrar a la academia")}
-${clone ? `<p>Tu inscripción incluye consultas ilimitadas con el <a href="${siteUrl()}/clon">clon de Erik</a>.</p>` : ""}`;
+${clone ? `<p>Tu inscripción incluye consultas ilimitadas en <a href="${siteUrl()}/clon">Pregúntale a Erik (Clon IA de Erik Arias)</a>.</p>` : ""}`;
   return { to: profile.email, subject: `${opts.update ? "Actualización" : "Inscripción confirmada"}: ${course.title}`, html: layout(course.title, body) };
 }
 

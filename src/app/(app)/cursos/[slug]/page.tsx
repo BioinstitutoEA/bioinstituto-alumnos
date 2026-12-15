@@ -122,8 +122,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {hasAccess && course.includes_clone && (await cloneOpen()) && (
         <section className="card flex flex-col gap-3 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="h2">Clon de Erik incluido</h2>
-            <p className="text-sm text-black/70">Consulta sin límite al clon de Erik sobre tus síntomas y lo que estás viviendo.</p>
+            <h2 className="h2">Pregúntale a Erik incluido</h2>
+            <p className="text-sm text-black/70">Consulta sin límite a Pregúntale a Erik (Clon IA de Erik Arias) sobre tus síntomas y lo que estás viviendo.</p>
           </div>
           <a href="/clon" className="btn-primary">Abrir chat</a>
         </section>

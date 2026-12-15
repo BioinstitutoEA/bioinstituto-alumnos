@@ -6,8 +6,8 @@ import { cloneOpen } from "@/lib/clone/access";
 import { requestCloneAccess } from "../actions";
 
 export const metadata = {
-  title: "Consulta con el clon de Erik Arias",
-  description: "Pregúntale al clon de Erik Arias sobre tus síntomas y situaciones. Tu primera consulta es gratis.",
+  title: "Pregúntale a Erik (Clon IA de Erik Arias)",
+  description: "Pregúntale a Erik, el clon de inteligencia artificial de Erik Arias, sobre tus síntomas y situaciones. Tu primera consulta es gratis.",
 };
 
 export default async function CloneLandingPage() {
@@ -16,7 +16,7 @@ export default async function CloneLandingPage() {
   if (!(await cloneOpen())) {
     return (
       <>
-        <h1 className="h2 mb-2">Consulta con el clon de Erik</h1>
+        <h1 className="h2 mb-2">Pregúntale a Erik (Clon IA de Erik Arias)</h1>
         <p className="text-sm text-black/70">Muy pronto. Estamos preparando este espacio.</p>
       </>
     );
@@ -24,7 +24,7 @@ export default async function CloneLandingPage() {
 
   return (
     <>
-      <h1 className="h2 mb-1">Consulta con el clon de Erik</h1>
+      <h1 className="h2 mb-1">Pregúntale a Erik (Clon IA de Erik Arias)</h1>
       <p className="mb-3 text-sm text-black/70">
         Cuéntale tus síntomas o lo que estás viviendo y recibe una orientación con el enfoque de Erik Arias. Es una inteligencia artificial
         entrenada con sus enseñanzas.

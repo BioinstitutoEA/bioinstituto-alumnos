@@ -70,7 +70,7 @@ export async function signOut() {
 export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise<ActionResult> {
   if (String(fd.get("website") || "")) return { ok: "Listo. Revisa tu correo." }; // trampa para bots
   const { cloneOpen } = await import("@/lib/clone/access");
-  if (!(await cloneOpen())) return { error: "La consulta con el clon de Erik estará disponible muy pronto." };
+  if (!(await cloneOpen())) return { error: "Pregúntale a Erik (Clon IA de Erik Arias) estará disponible muy pronto." };
   const email = String(fd.get("email") || "").trim().toLowerCase();
   const fullName = String(fd.get("full_name") || "").trim().slice(0, 120);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Escribe un correo válido." };
@@ -93,10 +93,10 @@ export async function requestCloneAccess(_: ActionResult, fd: FormData): Promise
     const url = `${siteUrl()}/auth/confirm?token_hash=${encodeURIComponent(data.properties.hashed_token)}&type=magiclink&next=${encodeURIComponent(next)}`;
     const sent = await sendEmail(
       email,
-      "Tu acceso a la consulta con el clon de Erik",
+      "Tu acceso a Pregúntale a Erik (Clon IA de Erik Arias)",
       layout(
         `Hola, ${fullName.split(" ")[0]}`,
-        `<p>Da clic en el botón para entrar a tu consulta con el clon de Erik Arias.</p>
+        `<p>Da clic en el botón para entrar a tu consulta en Pregúntale a Erik (Clon IA de Erik Arias).</p>
 <p style="margin:24px 0"><a href="${esc(url)}" style="background:#1f2d6b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Entrar a mi consulta</a></p>
 <p style="font-size:13px;color:#6b7a7e">El enlace funciona una sola vez y vence en una hora. Si tú no lo pediste, ignora este correo.</p>`,
       ),

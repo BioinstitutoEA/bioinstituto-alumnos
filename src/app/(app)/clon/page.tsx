@@ -8,7 +8,7 @@ import type { CloneConversation, CloneMessage } from "@/lib/types";
 import { acceptCloneTerms } from "./actions";
 import { ChatClient } from "./ChatClient";
 
-export const metadata = { title: "Consulta con el clon de Erik" };
+export const metadata = { title: "Pregúntale a Erik (Clon IA de Erik Arias)" };
 export const dynamic = "force-dynamic";
 
 export default async function ClonePage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
@@ -21,7 +21,7 @@ export default async function ClonePage({ searchParams }: { searchParams: Promis
   if (!available) {
     return (
       <div className="card mx-auto max-w-xl space-y-2 text-center">
-        <h1 className="h2">El clon de Erik estará disponible muy pronto</h1>
+        <h1 className="h2">Pregúntale a Erik estará disponible muy pronto</h1>
         <p className="text-sm text-black/60">Estamos terminando de prepararlo. Vuelve en unos días.</p>
       </div>
     );
@@ -33,7 +33,7 @@ export default async function ClonePage({ searchParams }: { searchParams: Promis
         <h1 className="h1">Antes de empezar</h1>
         <div className="space-y-3 text-sm text-black/70">
           <p>
-            Vas a conversar con el <strong>clon de Erik Arias</strong>: una inteligencia artificial entrenada con sus enseñanzas, que responde
+            Vas a conversar con <strong>Pregúntale a Erik (Clon IA de Erik Arias)</strong>: una inteligencia artificial entrenada con sus enseñanzas, que responde
             con su enfoque y su forma de hablar. <strong>No es Erik en persona.</strong>
           </p>
           <p>
@@ -121,7 +121,7 @@ export default async function ClonePage({ searchParams }: { searchParams: Promis
         key={active?.id ?? "nueva"}
         conversationId={active?.id ?? null}
         initialMessages={messages}
-        welcome={settings.welcome || "Hola, soy el clon de Erik. Cuéntame qué estás viviendo o qué síntoma te preocupa, y desde cuándo."}
+        welcome={settings.welcome || "Hola, soy Pregúntale a Erik, el clon de inteligencia artificial de Erik Arias. Cuéntame qué estás viviendo o qué síntoma te preocupa, y desde cuándo."}
         blocked={blocked}
         membershipHref={await membershipHref(settings)}
         freeLeft={status.unlimited ? null : status.freeMessagesLeft}

@@ -141,7 +141,7 @@ export default async function EnrollPage({
           )}
           {left !== null && left > 0 && left <= 10 && <li className="font-medium text-amber-700">¡Quedan {left} lugares!</li>}
           {!membership && course.installments_total > 1 && <li>{course.installments_total} mensualidades</li>}
-          {clone && <li className="font-medium text-brand">Incluye consultas ilimitadas con el clon de Erik</li>}
+          {clone && <li className="font-medium text-brand">Incluye consultas ilimitadas en Pregúntale a Erik (Clon IA de Erik Arias)</li>}
         </ul>
         {course.description && <RichText text={course.description} className="pt-1 text-black/75" />}
         {extras.length > 0 && (
@@ -160,7 +160,7 @@ export default async function EnrollPage({
           <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
             <h2 className="mb-2 font-semibold text-brand">Tu membresía incluye</h2>
             <ul className="list-disc space-y-1 pl-5 text-sm text-black/70">
-              {clone && <li>Consultas ilimitadas con el clon de Erik (inteligencia artificial)</li>}
+              {clone && <li>Consultas ilimitadas en Pregúntale a Erik (Clon IA de Erik Arias)</li>}
               {(videoCount ?? 0) > 0 && <li>{videoCount} videos exclusivos para miembros</li>}
               {includedCourses.map((t) => (
                 <li key={t}>Curso: {t}</li>
