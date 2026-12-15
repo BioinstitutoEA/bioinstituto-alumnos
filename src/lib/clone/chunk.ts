@@ -103,3 +103,59 @@ function looksLikeIndex(content: string) {
   const words = content.split(/\s+/).length;
   return refs >= 8 && refs / words > 0.06;
 }
+
+const TIMESTAMP = /^\d{1,2}:\d{2}(:\d{2})?[.,]\d{3}\s*-->/m;
+const ERIK = /^erik\b/i;
+
+/**
+ * Prepara una transcripción de Zoom (con o sin marcas de tiempo, "Nombre: texto").
+ * - Quita marcas de tiempo y une los renglones seguidos de la misma persona.
+ * - Erik queda como "Erik"; cualquier otra persona queda como "Consultante" (o "Participante 2, 3…"),
+ *   y su nombre se borra también dentro del texto.
+ * - needsAnonymization: true si habla alguien que no es Erik (sesiones, clases con alumnos). Esos textos
+ *   pasan además por la IA para quitar datos personales antes de guardarse.
+ */
+export function prepareTranscript(raw: string) {
+  const text = TIMESTAMP.test(raw) || /^WEBVTT/.test(raw.trim()) ? cleanSubtitles(raw) : raw;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const speakerLine = /^\s*([A-ZÁÉÍÓÚÑÜ][\wÁÉÍÓÚÑÜáéíóúñü.'’ -]{0,40}?)\s*:\s+(.*)$/;
+  const counts = new Map<string, number>();
+  for (const l of lines) {
+    const m = l.match(speakerLine);
+    if (m) counts.set(m[1].trim(), (counts.get(m[1].trim()) ?? 0) + 1);
+  }
+  // Solo cuenta como transcripción con personas si los "Nombre:" se repiten (no un "Nota: …" suelto).
+  const speakers = [...counts.entries()].filter(([, n]) => n >= 3).map(([s]) => s);
+  const others = speakers.filter((s) => !ERIK.test(s));
+  if (!speakers.length || !others.length) return { text, needsAnonymization: false, names: [] as string[] };
+
+  const label = new Map<string, string>();
+  others
+    .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
+    .forEach((s, i) => label.set(s, i === 0 ? "Consultante" : `Participante ${i + 1}`));
+  // Nombres sueltos para borrarlos del texto ("Keiny", "María López" → "María", "López").
+  const names = [...new Set(others.flatMap((s) => [s, ...s.split(/\s+/)]).filter((n) => n.length >= 3 && !/^(participante|usuario|invitado|zoom|iphone)$/i.test(n)))];
+
+  const out: string[] = [];
+  let last = "";
+  for (const l of lines) {
+    const m = l.match(speakerLine);
+    const who = m && speakers.includes(m[1].trim()) ? (ERIK.test(m[1].trim()) ? "Erik" : label.get(m[1].trim())!) : null;
+    const said = (m && who ? m[2] : l).trim();
+    if (!said) continue;
+    if (who && who === last) out[out.length - 1] += ` ${said}`;
+    else if (who) {
+      out.push(`${who}: ${said}`);
+      last = who;
+    } else if (out.length) out[out.length - 1] += ` ${said}`;
+    else out.push(said);
+  }
+  return { text: scrubNames(out.join("\n\n"), names), needsAnonymization: true, names };
+}
+
+/** Reemplaza nombres por "[consultante]" como palabra completa (también con acentos: "Ángela", "Iñaki"). */
+export function scrubNames(text: string, names: string[]) {
+  return [...names]
+    .sort((a, b) => b.length - a.length)
+    .reduce((acc, n) => acc.replace(new RegExp(`(?<!\\p{L})${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "giu"), "[consultante]"), text);
+}

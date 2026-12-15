@@ -1,8 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { chunkText, cleanSubtitles } from "./chunk";
+import { anonymizeChunks, anonymizerConfigured } from "./anonymize";
+import { chunkText, prepareTranscript, scrubNames } from "./chunk";
 import { downloadText, driveConfigured, isReadable, listFolderFiles, type DriveFile } from "./drive";
-import { baseName, PRIVATE_NAME } from "./tiers";
+import { baseName, INTERNAL_NAME } from "./tiers";
 
 /**
  * Sincroniza la biblioteca del clon con las carpetas de Drive de Erik.
@@ -11,8 +12,15 @@ import { baseName, PRIVATE_NAME } from "./tiers";
  */
 
 const BATCH = 500;
+/** Las fichas que se anonimizan van de 16 en 16, todas a la vez (cada tanda tarda unos segundos con la IA). */
+const ANON_BATCH = 16;
+/**
+ * Versión del lector. Al subirla, todo lo de Drive se vuelve a leer en las siguientes vueltas.
+ * 1: las transcripciones con consultantes o alumnos se guardan sin sus datos personales.
+ */
+const SYNC_VERSION = 1;
 
-type Doc = { id: string; drive_file_id: string; drive_modified_at: string | null; tier: number; title: string; enabled: boolean; sync_pending: boolean; sync_progress: number };
+type Doc = { id: string; drive_file_id: string; drive_modified_at: string | null; tier: number; title: string; enabled: boolean; sync_pending: boolean; sync_progress: number; sync_version: number };
 
 export async function syncDrive({ budgetMs = 20_000 } = {}) {
   const started = Date.now();
@@ -30,15 +38,11 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
   // 1. Qué hay en Drive (si un archivo está en dos carpetas, gana el nivel más alto).
   const wanted = new Map<string, { file: DriveFile; tier: number }>();
   let listedAll = true;
-  let privateSkipped = 0;
   for (const folder of folders) {
     try {
       for (const file of await listFolderFiles(folder.id)) {
         if (!isReadable(file)) continue;
-        if (PRIVATE_NAME.test(file.name)) {
-          privateSkipped++;
-          continue;
-        }
+        if (INTERNAL_NAME.test(file.name)) continue;
         if (!wanted.has(file.id)) wanted.set(file.id, { file, tier: folder.tier });
       }
     } catch (e) {
@@ -50,7 +54,7 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
   // 2. Qué hay ya en la biblioteca.
   const { data: rows } = await admin
     .from("clone_documents")
-    .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress")
+    .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress, sync_version")
     .not("drive_file_id", "is", null);
   const docs = (rows ?? []) as Doc[];
   const current = new Map(docs.filter((d) => !d.sync_pending).map((d) => [d.drive_file_id, d]));
@@ -75,7 +79,12 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
   const todo = [...wanted.values()]
     .filter(({ file }) => {
       const d = current.get(file.id);
-      return !d || !d.drive_modified_at || new Date(d.drive_modified_at).getTime() !== new Date(file.modifiedTime).getTime();
+      return (
+        !d ||
+        !d.drive_modified_at ||
+        new Date(d.drive_modified_at).getTime() !== new Date(file.modifiedTime).getTime() ||
+        (d.sync_version ?? 0) < SYNC_VERSION
+      );
     })
     .sort((a, b) => Number(pending.has(b.file.id)) - Number(pending.has(a.file.id)) || Number(a.file.size ?? 0) - Number(b.file.size ?? 0));
 
@@ -103,7 +112,6 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
     `${wanted.size} archivo(s) en tus carpetas de Drive`,
     imported ? `${imported} actualizado(s) ahora` : "",
     left > 0 ? `${left} pendiente(s) para la próxima vuelta` : "todo al día",
-    privateSkipped ? `${privateSkipped} sesión(es) personal(es) omitidas` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -118,16 +126,23 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
  */
 async function importFile(file: DriveFile, tier: number, old: Doc | undefined, resume: Doc | undefined, timeLeft: () => number) {
   const admin = createAdminClient();
-  const title = baseName(file.name);
-
-  let text = await downloadText(file);
-  if (/\.(srt|vtt)$/i.test(file.name)) text = cleanSubtitles(text);
+  const raw = await downloadText(file);
+  const isPdf = file.mimeType === "application/pdf" || /\.pdf$/i.test(file.name);
+  // Transcripciones con consultantes o alumnos: se quitan sus nombres y datos antes de guardar.
+  const prep = isPdf ? { text: raw, needsAnonymization: false, names: [] as string[] } : prepareTranscript(raw);
+  if (prep.needsAnonymization && !anonymizerConfigured()) throw new Error("falta ANTHROPIC_API_KEY para quitar los datos de los consultantes");
+  const title = scrubNames(baseName(file.name), prep.names);
+  const text = prep.text;
   const chunks = chunkText(text, title);
+  const batch = prep.needsAnonymization ? ANON_BATCH : BATCH;
   if (!chunks.length) throw new Error("no tiene texto que se pueda leer (¿PDF escaneado?)");
 
   // Si el archivo cambió mientras iba a la mitad, se empieza de nuevo.
   let doc = resume;
-  if (doc && doc.drive_modified_at && new Date(doc.drive_modified_at).getTime() !== new Date(file.modifiedTime).getTime()) {
+  if (
+    doc &&
+    ((doc.drive_modified_at && new Date(doc.drive_modified_at).getTime() !== new Date(file.modifiedTime).getTime()) || (doc.sync_version ?? 0) < SYNC_VERSION)
+  ) {
     await admin.from("clone_documents").delete().eq("id", doc.id);
     doc = undefined;
   }
@@ -140,22 +155,25 @@ async function importFile(file: DriveFile, tier: number, old: Doc | undefined, r
         mode: "search",
         tier,
         chars: text.length,
-        source_name: file.name,
+        source_name: prep.needsAnonymization ? title : file.name,
         drive_file_id: file.id,
         drive_modified_at: file.modifiedTime,
         enabled: old?.enabled ?? true,
         sync_pending: true,
         sync_progress: 0,
+        sync_version: SYNC_VERSION,
       })
-      .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress")
+      .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress, sync_version")
       .single<Doc>();
     if (error) throw new Error(error.message);
     doc = data;
   }
 
-  for (let i = doc.sync_progress; i < chunks.length; i += BATCH) {
-    if (timeLeft() < 3_000) return false;
-    const rows = chunks.slice(i, i + BATCH).map((c, j) => ({ document_id: doc.id, position: i + j, heading: c.heading.slice(0, 200), content: c.content.slice(0, 4000) }));
+  for (let i = doc.sync_progress; i < chunks.length; i += batch) {
+    if (timeLeft() < (prep.needsAnonymization ? 12_000 : 3_000)) return false;
+    let part = chunks.slice(i, i + batch);
+    if (prep.needsAnonymization) part = await anonymizeChunks(part, prep.names);
+    const rows = part.map((c, j) => ({ document_id: doc.id, position: i + j, heading: c.heading.slice(0, 200), content: c.content.slice(0, 4000) }));
     // Por si una vuelta anterior se cortó después de guardar parte de esta tanda.
     await admin.from("clone_chunks").delete().eq("document_id", doc.id).gte("position", i);
     const { error } = await admin.from("clone_chunks").insert(rows);

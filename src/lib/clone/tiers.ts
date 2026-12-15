@@ -10,8 +10,11 @@ export function tierLabel(tier: number) {
   return TIERS.find((t) => t.value === tier)?.label ?? "Material";
 }
 
-/** Archivos que nunca entran a la biblioteca: sesiones con datos de consultantes y archivos internos (empiezan con "_"). */
-export const PRIVATE_NAME = /sesi[oó]n(es)?\s+(personal|familiar|individual|privada)|consulta\s+personal|^_/i;
+/**
+ * Archivos internos que no entran a la biblioteca (empiezan con "_", p. ej. "_pendientes_transcripcion.txt").
+ * Las sesiones personales y familiares SÍ entran, pero sin datos de los consultantes (ver anonymize.ts).
+ */
+export const INTERNAL_NAME = /^_/;
 
 /** Título de un archivo: sin extensión ni el prefijo "Transcripción de". */
 export const baseName = (name: string) => name.replace(/\.[^.]+$/, "").replace(/^Transcripci[oó]n de\s+/i, "").trim();
