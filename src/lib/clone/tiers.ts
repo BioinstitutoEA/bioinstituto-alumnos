@@ -9,3 +9,9 @@ export const TIERS = [
 export function tierLabel(tier: number) {
   return TIERS.find((t) => t.value === tier)?.label ?? "Material";
 }
+
+/** Archivos que nunca entran a la biblioteca: sesiones con datos de consultantes y archivos internos (empiezan con "_"). */
+export const PRIVATE_NAME = /sesi[oó]n(es)?\s+(personal|familiar|individual|privada)|consulta\s+personal|^_/i;
+
+/** Título de un archivo: sin extensión ni el prefijo "Transcripción de". */
+export const baseName = (name: string) => name.replace(/\.[^.]+$/, "").replace(/^Transcripci[oó]n de\s+/i, "").trim();

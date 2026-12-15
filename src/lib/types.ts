@@ -131,6 +131,10 @@ export interface CloneSettings {
   member_daily_messages: number;
   conversation_max_messages: number;
   membership_course_id: string | null;
+  /** Carpetas de Google Drive por nivel de fuente: {"1": id, "2": id, …} */
+  drive_folders: Record<string, string>;
+  drive_synced_at: string | null;
+  drive_report: string;
   updated_at: string;
 }
 
@@ -146,6 +150,10 @@ export interface CloneDocument {
   tier: number;
   chars: number;
   source_name: string | null;
+  drive_file_id: string | null;
+  drive_modified_at: string | null;
+  sync_pending: boolean;
+  sync_progress: number;
   created_at: string;
   updated_at: string;
 }

@@ -94,6 +94,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 - Al terminarse la consulta gratis, aparece el botón **“Obtener la membresía”** que lleva a la membresía que elijas.
 - **Admin → Clon de Erik:** abrir/cerrar al público, pegar el **documento maestro** de Erik (identidad, método PEA, voz y jerarquía de fuentes), subir su **biblioteca**, ver todas las consultas y el **costo aproximado** del mes.
 - **Biblioteca con buscador:** libros, diccionarios y transcripciones (PDF con texto, .txt, .md, .srt, .vtt; muchos archivos a la vez) se parten en fichas y el clon busca solo las que necesita en cada pregunta (búsqueda en español de la base de datos, sin otro servicio ni llave). Cada archivo se marca como *Obra de Erik*, *Clases y videos de Erik*, *Nueva Medicina Germánica* u *Otros autores (solo apoyo)*; los resultados siempre traen primero lo de Erik. Los archivos de **sesiones personales o familiares se omiten solos** al subir, para proteger a los consultantes.
+- **Se actualiza solo desde Google Drive:** cada 15 minutos revisa las carpetas que elijas (con subcarpetas): lo nuevo entra, lo modificado se vuelve a leer y lo borrado sale. Lee PDF con texto, Google Docs, .txt, .md, .srt y .vtt.
 - **Textos siempre presentes:** para avisos cortos o preguntas frecuentes que el clon debe tener siempre a la mano.
 - **Seguridad incluida (no se puede quitar):** dice que es una IA y no Erik en persona; no da diagnósticos médicos; nunca sugiere dejar o cambiar un tratamiento; ante señales de urgencia manda al 911; ante crisis o ideas de hacerse daño da la Línea de la Vida (800 911 2000). Antes de la primera consulta, la persona acepta estas condiciones.
 - **Costo:** se paga a Anthropic por uso. Como referencia, cada mensaje cuesta de 5 a 8 centavos de dólar (instrucciones en caché + las fichas encontradas + la respuesta); el tamaño de la biblioteca no cambia el costo. Lo ves en *Admin → Clon de Erik*.
@@ -133,7 +134,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 2. **SQL Editor → New query:** pega todo el contenido de `supabase/migrations/0001_init.sql` y pulsa **Run**.
    Luego, en otra consulta nueva, pega `supabase/migrations/0002_grants.sql` y pulsa **Run**. Da los permisos sobre las tablas, que los proyectos nuevos de Supabase ya no ponen solos.
    Por último, en otra consulta nueva, pega `supabase/migrations/0003_salon.sql` y pulsa **Run**. Crea módulos, materiales, bienvenidas, página de venta y los espacios de archivos (`publico` y `materiales`). Se puede volver a correr sin problema.
-   Y en otra consulta nueva, `supabase/migrations/0004_cupones.sql`: cupones de descuento. Luego `0005_legal.sql`: textos legales editables (Admin → Textos legales). Y `0006_imagenes.sql`: imágenes adicionales del curso. Y `0007_pesos.sql` + `0008_tipo_cambio.sql`: cobro en pesos de los cursos en dólares (el precio en pesos se calcula con el tipo de cambio de Admin → Pagos). Y `0009_clon_biblioteca.sql`: biblioteca y buscador del clon de Erik.
+   Y en otra consulta nueva, `supabase/migrations/0004_cupones.sql`: cupones de descuento. Luego `0005_legal.sql`: textos legales editables (Admin → Textos legales). Y `0006_imagenes.sql`: imágenes adicionales del curso. Y `0007_pesos.sql` + `0008_tipo_cambio.sql`: cobro en pesos de los cursos en dólares (el precio en pesos se calcula con el tipo de cambio de Admin → Pagos). Y `0009_clon_biblioteca.sql` + `0010_clon_drive.sql`: biblioteca, buscador y sincronización con Drive del clon de Erik.
 3. **Authentication → Sign In / Providers:**
    - desactiva **"Allow new users to sign up"** (solo tú das de alta alumnos);
    - deja *Email* activado.
@@ -226,6 +227,19 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 4. En Supabase → *SQL Editor*, corre `supabase/migrations/0009_clon_biblioteca.sql` (crea la biblioteca y el buscador).
 5. En *Admin → Clon de Erik*: pega tu documento maestro, sube la biblioteca (tu diccionario y libros como *Obra de Erik*, las transcripciones como *Clases y videos*, los textos de Hamer como *NMG*, los demás diccionarios como *Otros autores*), pruébalo tú (funciona aunque esté cerrado al público) y cuando te guste marca **Abierto al público**.
 6. Correo del enlace de acceso: si ya configuraste el correo (Gmail o Resend), sale con el diseño de Bioinstituto Erik Arias. Si no, Supabase manda su correo estándar; en ese caso, en Supabase → *Authentication → URL Configuration → Redirect URLs* agrega `https://alumnos.bioinstitutoerikarias.com/auth/confirm**`.
+
+#### Clon de Erik — Google Drive (para que se actualice solo)
+
+Con esto el clon lee tus carpetas de Drive cada 15 minutos: lo que subas entra solo a la biblioteca, lo que cambies se vuelve a leer y lo que borres sale.
+
+1. Entra a **console.cloud.google.com** con tu cuenta de Google → crea un proyecto (p. ej. “Clon Erik”).
+2. *APIs y servicios → Biblioteca* → busca **Google Drive API** → **Habilitar**.
+3. *IAM y administración → Cuentas de servicio → Crear cuenta de servicio* (nombre: “clon”). No necesita roles.
+4. Entra a la cuenta creada → *Claves → Agregar clave → Crear clave nueva → JSON*. Se descarga un archivo.
+5. En Netlify → *Environment variables* → `GOOGLE_SERVICE_ACCOUNT_JSON` → pega **todo** el contenido de ese archivo. **No lo pegues en ningún chat.** Vuelve a publicar el sitio.
+6. En Supabase → *SQL Editor*, corre `supabase/migrations/0010_clon_drive.sql`.
+7. En *Admin → Clon de Erik → Actualización automática desde Google Drive* aparece el correo de la cuenta (termina en `iam.gserviceaccount.com`). En Drive, **comparte** cada carpeta con ese correo como *Lector* y pega el enlace de cada carpeta en su casilla: *Obra de Erik*, *Clases y videos* (p. ej. tu carpeta “Transcripciones”), *Nueva Medicina Germánica* y *Otros autores*.
+8. Pulsa **Sincronizar ahora** o espera 15 minutos. Los archivos grandes (como el diccionario) pueden tardar un par de vueltas.
 
 > Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
 
