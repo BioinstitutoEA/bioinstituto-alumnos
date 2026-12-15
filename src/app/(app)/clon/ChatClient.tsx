@@ -29,6 +29,7 @@ export function ChatClient(props: {
   const [canRetry, setCanRetry] = useState(props.initialMessages.at(-1)?.role === "user");
   const [blocked, setBlocked] = useState<Blocked>(props.blocked);
   const [freeLeft, setFreeLeft] = useState(props.freeLeft);
+  const [status, setStatus] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,7 +83,8 @@ export function ChatClient(props: {
           const line = buf.slice(0, nl).trim();
           buf = buf.slice(nl + 1);
           if (!line) continue;
-          const ev = JSON.parse(line) as { t?: string; replace?: string; done?: boolean; error?: string; conversationId?: string };
+          const ev = JSON.parse(line) as { t?: string; s?: string; replace?: string; done?: boolean; error?: string; conversationId?: string };
+          if (ev.s) setStatus(ev.s);
           if (ev.conversationId) newConv = ev.conversationId;
           if (ev.t) setReply((s) => s + ev.t);
           if (ev.replace !== undefined) setReply(() => ev.replace!);
@@ -94,6 +96,7 @@ export function ChatClient(props: {
       setError("Se perdió la conexión.");
     } finally {
       setBusy(false);
+      setStatus(null);
     }
 
     if (!finished) {
@@ -123,9 +126,9 @@ export function ChatClient(props: {
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
         <Bubble role="assistant" content={props.welcome} />
         {messages.map((m) => (
-          <Bubble key={m.id} role={m.role} content={m.content} typing={busy && m.role === "assistant" && !m.content} />
+          <Bubble key={m.id} role={m.role} content={m.content} typing={busy && m.role === "assistant" && !m.content} status={status} />
         ))}
-        {busy && messages.at(-1)?.role === "user" && <Bubble role="assistant" content="" typing />}
+        {busy && messages.at(-1)?.role === "user" && <Bubble role="assistant" content="" typing status={status} />}
         {error && (
           <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             {error}{" "}
@@ -181,12 +184,12 @@ export function ChatClient(props: {
   );
 }
 
-function Bubble({ role, content, typing }: { role: "user" | "assistant"; content: string; typing?: boolean }) {
+function Bubble({ role, content, typing, status }: { role: "user" | "assistant"; content: string; typing?: boolean; status?: string | null }) {
   const mine = role === "user";
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${mine ? "bg-brand text-white" : "bg-black/[0.04] text-ink"}`}>
-        {typing && !content ? <span className="animate-pulse text-black/50">Erik está escribiendo…</span> : <RichText text={content} />}
+        {typing && !content ? <span className="animate-pulse text-black/50">{status || "Erik está escribiendo…"}</span> : <RichText text={content} />}
       </div>
     </div>
   );

@@ -140,6 +140,12 @@ export interface CloneDocument {
   content: string;
   enabled: boolean;
   position: number;
+  /** "prompt": va completo en las instrucciones · "search": está en la biblioteca y el clon lo busca. */
+  mode: "prompt" | "search";
+  /** 1 obra de Erik · 2 clases y videos · 3 NMG · 4 otros autores. */
+  tier: number;
+  chars: number;
+  source_name: string | null;
   created_at: string;
   updated_at: string;
 }

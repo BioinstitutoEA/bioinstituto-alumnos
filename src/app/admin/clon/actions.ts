@@ -54,7 +54,7 @@ export async function addCloneDocument(_: ActionResult, fd: FormData): Promise<A
   const title = str(fd, "title") || (file instanceof File && file.name ? file.name.replace(/\.[^.]+$/, "") : "");
   if (!title) return { error: "Ponle un título al documento." };
   if (!content) return { error: "Pega el texto o sube un archivo." };
-  const { error } = await supabase.from("clone_documents").insert({ title, content, position: int(fd, "position", 0, 9999, 0) });
+  const { error } = await supabase.from("clone_documents").insert({ title, content, chars: content.length, mode: "prompt", position: int(fd, "position", 0, 9999, 0) });
   if (error) return { error: error.message };
   revalidatePath("/admin/clon");
   return { ok: `“${title}” agregado al conocimiento del clon.` };
@@ -74,6 +74,7 @@ export async function updateCloneDocument(id: string, _: ActionResult, fd: FormD
     .update({
       title: str(fd, "title"),
       content,
+      chars: content.length,
       enabled: fd.get("enabled") === "on",
       position: int(fd, "position", 0, 9999, 0),
       updated_at: new Date().toISOString(),

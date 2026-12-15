@@ -6,7 +6,9 @@ import { claudeConfigured, CLONE_EFFORT, CLONE_MODEL, estimateCostUsd } from "@/
 import { fmtDate } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CloneConversation, CloneDocument, CloneSettings, Course } from "@/lib/types";
+import { tierLabel } from "@/lib/clone/tiers";
 import { addCloneDocument, saveCloneSettings, toggleCloneDocument } from "./actions";
+import { LibraryImporter } from "./LibraryImporter";
 
 export const metadata = { title: "Clon de Erik" };
 export const dynamic = "force-dynamic";
@@ -32,7 +34,13 @@ export default async function AdminClonePage() {
 
   const [{ data: s }, { data: docs }, { data: courses }, { data: convs }, { data: usageRows }, { data: memberRows }] = await Promise.all([
     admin.from("clone_settings").select("*").eq("id", 1).single<CloneSettings>(),
-    admin.from("clone_documents").select("*").order("position").order("created_at"),
+    admin
+      .from("clone_documents")
+      .select("id, title, enabled, position, mode, tier, chars, source_name, created_at, updated_at, clone_chunks(count)")
+      .order("mode")
+      .order("tier")
+      .order("position")
+      .order("created_at"),
     admin.from("courses").select("id, title, modality, includes_clone").order("title"),
     admin
       .from("clone_conversations")
@@ -43,7 +51,11 @@ export default async function AdminClonePage() {
     admin.from("enrollments").select("user_id, enrollment_active, course:courses!inner(includes_clone)").eq("course.includes_clone", true),
   ]);
   const settings = s!;
-  const documents = (docs ?? []) as CloneDocument[];
+  const documents = (docs ?? []) as (Omit<CloneDocument, "content"> & { clone_chunks: { count: number }[] })[];
+  const promptDocs = documents.filter((d) => d.mode === "prompt");
+  const libraryDocs = documents.filter((d) => d.mode === "search");
+  const libraryChunks = libraryDocs.filter((d) => d.enabled).reduce((n, d) => n + (d.clone_chunks?.[0]?.count ?? 0), 0);
+  const libraryTokens = Math.round(libraryDocs.filter((d) => d.enabled).reduce((n, d) => n + d.chars, 0) / 3.5);
   const allCourses = (courses ?? []) as Pick<Course, "id" | "title" | "modality" | "includes_clone">[];
   const conversations = (convs ?? []) as (CloneConversation & {
     profile: { full_name: string; email: string } | null;
@@ -51,7 +63,7 @@ export default async function AdminClonePage() {
   })[];
   const usage = ((usageRows as Usage[] | null) ?? [])[0];
   const members = new Set((memberRows ?? []).filter((r) => (r as { enrollment_active: boolean }).enrollment_active).map((r) => r.user_id)).size;
-  const knowledgeChars = documents.filter((d) => d.enabled).reduce((n, d) => n + d.content.length, 0) + settings.persona.length;
+  const knowledgeChars = promptDocs.filter((d) => d.enabled).reduce((n, d) => n + d.chars, 0) + settings.persona.length;
   const knowledgeTokens = Math.round(knowledgeChars / 3.5);
   const cloneCourses = allCourses.filter((c) => c.includes_clone);
 
@@ -98,17 +110,17 @@ export default async function AdminClonePage() {
               <strong>Abierto al público</strong> (si no, solo tú puedes probarlo)
             </label>
             <div>
-              <label className="label">Personalidad de Erik</label>
+              <label className="label">Documento maestro (personalidad y método de Erik)</label>
               <textarea
                 name="persona"
-                rows={10}
+                rows={14}
                 defaultValue={settings.persona}
                 className="input"
                 placeholder={"Cómo habla Erik, qué preguntas hace, frases que usa, cómo explica la biodescodificación, qué recomienda y qué no…\nEj.: \"Hablo de tú, con calidez. Siempre pregunto qué estaba pasando en la vida de la persona cuando empezó el síntoma…\""}
               />
               <p className="mt-1 text-xs text-black/50">
-                Escríbelo en primera persona, como si le explicaras a alguien cómo das tus consultas. Las reglas de seguridad (no diagnosticar,
-                urgencias, crisis) ya vienen incluidas y no se pueden quitar.
+                Pega aquí tu documento maestro de instrucciones completo (desde Word: seleccionar todo, copiar y pegar). Las reglas de seguridad
+                (no diagnosticar, nunca dejar un tratamiento, urgencias, crisis) ya vienen incluidas, no se pueden quitar y tienen prioridad.
               </p>
             </div>
             <div>
@@ -155,20 +167,25 @@ export default async function AdminClonePage() {
           <div>
             <h2 className="h2">Conocimiento de Erik</h2>
             <p className="text-sm text-black/60">
-              Todo lo que el clon sabe sale de aquí: transcripciones de clases, preguntas frecuentes, artículos, casos explicados. Entre más y mejor
-              material, más se parece a ti.
+              Todo lo que el clon sabe sale de aquí. La <strong>biblioteca</strong> guarda tus libros, diccionarios y transcripciones partidos en fichas;
+              en cada pregunta el clon busca las fichas que necesita, con prioridad a tu obra, luego tus clases, la NMG y al final otros autores.
             </p>
             <p className="mt-1 text-xs text-black/50">
-              Tamaño actual: ~{tokens(knowledgeTokens)} tokens (máximo recomendado ~500 mil). Cada mensaje “lee” todo el material; gracias al caché, las
-              lecturas repetidas cuestan ~95% menos.
+              Biblioteca: {libraryChunks.toLocaleString("es-MX")} fichas (~{tokens(libraryTokens)} tokens). Instrucciones fijas (documento maestro + textos
+              siempre presentes): ~{tokens(knowledgeTokens)} tokens por mensaje, con 95% de descuento gracias al caché.
             </p>
           </div>
           <ul className="divide-y divide-black/5">
-            {documents.map((d) => (
+            {[...libraryDocs, ...promptDocs].map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
                   <Link href={`/admin/clon/documentos/${d.id}`} className="link font-medium">{d.title}</Link>
-                  <div className="text-xs text-black/50">~{tokens(Math.round(d.content.length / 3.5))} tokens · {fmtDate(d.updated_at)}</div>
+                  <div className="text-xs text-black/50">
+                    {d.mode === "search"
+                      ? `Biblioteca · ${tierLabel(d.tier)} · ${(d.clone_chunks?.[0]?.count ?? 0).toLocaleString("es-MX")} fichas`
+                      : `Siempre presente · ~${tokens(Math.round(d.chars / 3.5))} tokens`}{" "}
+                    · {fmtDate(d.updated_at)}
+                  </div>
                 </div>
                 <form action={toggleCloneDocument.bind(null, d.id, !d.enabled)}>
                   <button className="text-xs">
@@ -179,16 +196,20 @@ export default async function AdminClonePage() {
             ))}
             {documents.length === 0 && <li className="py-2 text-sm text-black/50">Aún no hay material. Agrega el primero abajo.</li>}
           </ul>
-          <ActionForm action={addCloneDocument} className="space-y-3 rounded-lg border border-black/10 p-3" resetOnSuccess>
-            <p className="text-sm font-medium">Agregar material</p>
-            <input name="title" className="input" placeholder="Título (p. ej. “Clase 3: conflictos de piel”)" />
-            <textarea name="content" rows={5} className="input" placeholder="Pega aquí el texto…" />
-            <div>
-              <label className="label">…o sube un archivo de texto (.txt, .md, subtítulos .srt / .vtt)</label>
-              <input type="file" name="file" accept=".txt,.md,.markdown,.srt,.vtt,text/plain" className="text-sm" />
-            </div>
-            <button className="btn-primary">Agregar</button>
-          </ActionForm>
+          <LibraryImporter />
+          <details className="rounded-lg border border-black/10 p-3">
+            <summary className="cursor-pointer text-sm font-medium">Agregar un texto corto siempre presente (avisos, preguntas frecuentes)</summary>
+            <ActionForm action={addCloneDocument} className="mt-3 space-y-3" resetOnSuccess>
+              <p className="text-xs text-black/50">Va completo en cada mensaje: úsalo solo para textos cortos que el clon siempre debe tener a la mano.</p>
+              <input name="title" className="input" placeholder="Título (p. ej. “Próximos eventos”)" />
+              <textarea name="content" rows={5} className="input" placeholder="Pega aquí el texto…" />
+              <div>
+                <label className="label">…o sube un archivo de texto (.txt, .md)</label>
+                <input type="file" name="file" accept=".txt,.md,.markdown,.srt,.vtt,text/plain" className="text-sm" />
+              </div>
+              <button className="btn-primary">Agregar</button>
+            </ActionForm>
+          </details>
         </section>
       </div>
 
