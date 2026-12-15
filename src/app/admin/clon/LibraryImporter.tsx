@@ -3,11 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { chunkText, cleanSubtitles, type Chunk } from "@/lib/clone/chunk";
-import { TIERS } from "@/lib/clone/tiers";
+import { baseName, PRIVATE_NAME, TIERS } from "@/lib/clone/tiers";
 import { abortLibraryDocument, addLibraryChunks, finishLibraryDocument, startLibraryDocument } from "./library-actions";
 
-/** Archivos que nunca se suben: sesiones con datos de consultantes y archivos internos. */
-const PRIVATE_NAME = /sesi[oó]n(es)?\s+(personal|familiar|individual|privada)|consulta\s+personal|^_/i;
 const ACCEPT = ".pdf,.txt,.md,.markdown,.srt,.vtt";
 const BATCH = 150;
 
@@ -22,7 +20,6 @@ async function readFileText(file: File): Promise<string> {
   return /\.(srt|vtt)$/i.test(file.name) ? cleanSubtitles(text) : text;
 }
 
-const baseName = (name: string) => name.replace(/\.[^.]+$/, "").replace(/^Transcripci[oó]n de\s+/i, "").trim();
 
 export function LibraryImporter() {
   const router = useRouter();

@@ -78,3 +78,34 @@ export async function setDocumentTier(id: string, fd: FormData) {
   revalidatePath("/admin/clon");
   revalidatePath(`/admin/clon/documentos/${id}`);
 }
+
+/** Guarda las carpetas de Drive (se aceptan enlaces o ids). */
+export async function saveDriveFolders(_: unknown, fd: FormData): Promise<{ ok?: string; error?: string }> {
+  const { supabase } = await assertAdmin();
+  const { folderIdFrom } = await import("@/lib/clone/drive");
+  const folders: Record<string, string> = {};
+  for (const tier of ["1", "2", "3", "4"]) {
+    const raw = String(fd.get(`folder_${tier}`) ?? "").trim();
+    if (!raw) continue;
+    const id = folderIdFrom(raw);
+    if (!id) return { error: `El enlace de la carpeta del nivel ${tier} no parece de Google Drive.` };
+    folders[tier] = id;
+  }
+  const { error } = await supabase.from("clone_settings").update({ drive_folders: folders, updated_at: new Date().toISOString() }).eq("id", 1);
+  if (error) return { error: error.message };
+  revalidatePath("/admin/clon");
+  return { ok: "Carpetas guardadas. En unos minutos empieza a leerlas (o pulsa “Sincronizar ahora”)." };
+}
+
+/** Sincroniza en este momento (una vuelta de ~40 s; lo que falte sigue en la tarea automática). */
+export async function syncDriveNow(): Promise<{ ok?: string; error?: string }> {
+  await assertAdmin();
+  const { syncDrive } = await import("@/lib/clone/drive-sync");
+  try {
+    const r = await syncDrive({ budgetMs: 40_000 });
+    revalidatePath("/admin/clon");
+    return r.ok ? { ok: r.report.split("\n")[0] } : { error: r.report };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}

@@ -9,9 +9,13 @@ import type { CloneConversation, CloneDocument, CloneSettings, Course } from "@/
 import { tierLabel } from "@/lib/clone/tiers";
 import { addCloneDocument, saveCloneSettings, toggleCloneDocument } from "./actions";
 import { LibraryImporter } from "./LibraryImporter";
+import { saveDriveFolders, syncDriveNow } from "./library-actions";
+import { driveConfigured, driveServiceEmail } from "@/lib/clone/drive";
+import { TIERS } from "@/lib/clone/tiers";
 
 export const metadata = { title: "Clon de Erik" };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // "Sincronizar ahora" con Drive
 
 type Usage = {
   conversations: number;
@@ -36,7 +40,7 @@ export default async function AdminClonePage() {
     admin.from("clone_settings").select("*").eq("id", 1).single<CloneSettings>(),
     admin
       .from("clone_documents")
-      .select("id, title, enabled, position, mode, tier, chars, source_name, created_at, updated_at, clone_chunks(count)")
+      .select("id, title, enabled, position, mode, tier, chars, source_name, drive_file_id, drive_modified_at, sync_pending, sync_progress, created_at, updated_at, clone_chunks(count)")
       .order("mode")
       .order("tier")
       .order("position")
@@ -182,7 +186,7 @@ export default async function AdminClonePage() {
                   <Link href={`/admin/clon/documentos/${d.id}`} className="link font-medium">{d.title}</Link>
                   <div className="text-xs text-black/50">
                     {d.mode === "search"
-                      ? `Biblioteca · ${tierLabel(d.tier)} · ${(d.clone_chunks?.[0]?.count ?? 0).toLocaleString("es-MX")} fichas`
+                      ? `Biblioteca · ${tierLabel(d.tier)} · ${(d.clone_chunks?.[0]?.count ?? 0).toLocaleString("es-MX")} fichas${d.drive_file_id ? " · desde Drive" : ""}${d.sync_pending ? " · leyéndose…" : ""}`
                       : `Siempre presente · ~${tokens(Math.round(d.chars / 3.5))} tokens`}{" "}
                     · {fmtDate(d.updated_at)}
                   </div>
@@ -212,6 +216,53 @@ export default async function AdminClonePage() {
           </details>
         </section>
       </div>
+
+      <section className="card space-y-4">
+        <div>
+          <h2 className="h2">Actualización automática desde Google Drive</h2>
+          <p className="text-sm text-black/60">
+            El clon crece solo: cada 15 minutos revisa estas carpetas (y sus subcarpetas). Lo que agregues entra a la biblioteca, lo que cambies se vuelve
+            a leer y lo que borres sale. Lee PDF con texto, Google Docs, .txt, .md, .srt y .vtt. Las sesiones personales o familiares se omiten solas.
+          </p>
+        </div>
+        {!driveConfigured() ? (
+          <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Falta conectar Google Drive: agrega la variable <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> en Netlify (ver README → “Clon de Erik — Google
+            Drive”) y vuelve a publicar el sitio.
+          </div>
+        ) : (
+          <p className="text-sm">
+            Comparte cada carpeta en Drive (botón Compartir → como <em>Lector</em>) con:{" "}
+            <code className="rounded bg-black/5 px-1 select-all">{driveServiceEmail()}</code>
+          </p>
+        )}
+        <ActionForm action={saveDriveFolders} className="grid gap-3 sm:grid-cols-2">
+          {TIERS.map((t) => (
+            <div key={t.value}>
+              <label className="label">{t.label}</label>
+              <input
+                name={`folder_${t.value}`}
+                defaultValue={settings.drive_folders?.[String(t.value)] ? `https://drive.google.com/drive/folders/${settings.drive_folders[String(t.value)]}` : ""}
+                className="input"
+                placeholder="Enlace de la carpeta de Drive"
+              />
+              <p className="mt-1 text-xs text-black/50">{t.hint}</p>
+            </div>
+          ))}
+          <div className="sm:col-span-2">
+            <button className="btn-primary">Guardar carpetas</button>
+          </div>
+        </ActionForm>
+        {driveConfigured() && Object.keys(settings.drive_folders ?? {}).length > 0 && (
+          <div className="space-y-2">
+            <ActionForm action={syncDriveNow}>
+              <button className="btn-secondary">Sincronizar ahora</button>
+            </ActionForm>
+            <p className="text-xs text-black/50">Última revisión: {settings.drive_synced_at ? fmtDate(settings.drive_synced_at, true) : "todavía no"}</p>
+            {settings.drive_report && <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded bg-black/[0.03] p-2 text-xs">{settings.drive_report}</pre>}
+          </div>
+        )}
+      </section>
 
       <section className="card">
         <h2 className="h2 mb-3">Consultas recientes</h2>
