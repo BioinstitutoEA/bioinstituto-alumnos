@@ -30,7 +30,12 @@ export async function createStudent(_: ActionResult, fd: FormData): Promise<Acti
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Correo no válido." };
 
   let userId: string;
-  const { data: existing } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+  const { data: existing } = await admin.from("profiles").select("id, full_name").eq("email", email).maybeSingle();
+  if (existing && mode === "email") {
+    return {
+      error: `Este correo ya está registrado en la plataforma${existing.full_name ? ` (${existing.full_name})` : ""}. Su contraseña no se puede cambiar por su correo: elige la opción 1 "Enviarle un correo" para inscribirla.`,
+    };
+  }
   if (existing) {
     userId = existing.id;
   } else if (mode === "email") {
@@ -59,8 +64,29 @@ export async function createStudent(_: ActionResult, fd: FormData): Promise<Acti
     if (res?.error) return res;
   }
 
+  // Opción "su correo es su contraseña": correo de bienvenida con sus datos de acceso.
+  let aviso = "";
+  if (!existing && mode === "email") {
+    const { sendWelcomeEmailPassword } = await import("@/lib/email/notices");
+    aviso = await sendWelcomeEmailPassword({ email, fullName: full_name, courseId: courseId || null })
+      .then((r) => (r.sent ? "enviado" : "sin-correo"))
+      .catch((e) => {
+        console.error("sendWelcomeEmailPassword", e);
+        return "error";
+      });
+  }
+
   revalidatePath("/admin/alumnos");
-  redirect(`/admin/alumnos/${userId}?creado=${existing ? "existente" : mode === "email" ? "correo" : "nuevo"}`);
+  redirect(`/admin/alumnos/${userId}?creado=${existing ? "existente" : mode === "email" ? "correo" : "nuevo"}${aviso ? `&aviso=${aviso}` : ""}`);
+}
+
+/** Para el formulario de alta: ¿ese correo ya tiene cuenta? */
+export async function checkStudentEmail(rawEmail: string): Promise<{ exists: boolean; name: string | null }> {
+  await assertAdmin();
+  const email = String(rawEmail ?? "").trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { exists: false, name: null };
+  const { data } = await createAdminClient().from("profiles").select("full_name").eq("email", email).maybeSingle();
+  return { exists: !!data, name: (data?.full_name as string | undefined)?.trim() || null };
 }
 
 /** Mensaje claro si Supabase rechaza la contraseña (p. ej. por reglas de seguridad de contraseñas). */

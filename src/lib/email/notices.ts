@@ -87,3 +87,31 @@ ${live?.schedule_text ? `<p>Horario: ${esc(live.schedule_text)}</p>` : ""}`;
   }
   return { sent, failed };
 }
+
+/**
+ * Bienvenida para alumnos que el admin registra con "su correo es su contraseña":
+ * avisa que ya tiene cuenta, con su usuario y contraseña y cómo cambiarla.
+ */
+export async function sendWelcomeEmailPassword(input: { email: string; fullName: string; courseId: string | null }) {
+  if (!emailConfigured()) return { sent: false as const };
+  const { data: course } = input.courseId
+    ? await createAdminClient().from("courses").select("title").eq("id", input.courseId).maybeSingle<Pick<Course, "title">>()
+    : { data: null };
+  const site = siteUrl();
+  const name = input.fullName.split(/\s+/)[0] || "";
+  const btn = `display:inline-block;background:#1f2d6b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold`;
+  const html = layout(
+    "Ya tienes tu cuenta en la plataforma",
+    `<p style="margin:0 0 12px">Hola${name ? ` ${esc(name)}` : ""}:</p>
+<p style="margin:0 0 12px">Ya estás dado(a) de alta en la plataforma de alumnos del Bioinstituto Erik Arias${course?.title ? `, inscrito(a) en <b>${esc(course.title)}</b>` : ""}.</p>
+<table cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#f4f5fa;border-radius:8px;width:100%"><tr><td style="padding:14px 16px;font-size:14px">
+<div><b>Usuario:</b> ${esc(input.email)}</div>
+<div style="margin-top:4px"><b>Contraseña:</b> tu mismo correo (${esc(input.email)})</div>
+</td></tr></table>
+<p style="margin:0 0 16px"><a href="${site}/login" style="${btn}">Entrar a la plataforma</a></p>
+<p style="margin:0 0 12px;font-size:14px;color:#444">Para proteger tu cuenta, te recomendamos cambiar tu contraseña: al entrar, da clic en <b>“Cambiar contraseña”</b> (aviso amarillo de arriba) o en <b>Mi cuenta</b>.</p>
+<p style="margin:0;font-size:13px;color:#6b7a7e">Enlace directo: <a href="${site}/login" style="color:#1f2d6b">${esc(site.replace(/^https?:\/\//, ""))}</a></p>`,
+  );
+  await sendEmail(input.email, "Ya tienes tu cuenta en la plataforma del Bioinstituto Erik Arias", html);
+  return { sent: true as const };
+}

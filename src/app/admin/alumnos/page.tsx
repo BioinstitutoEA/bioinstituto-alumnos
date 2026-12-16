@@ -5,6 +5,7 @@ import { fmtDate } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 import { createStudent } from "../actions";
 import { EnrollmentFields } from "../EnrollmentFields";
+import { NewStudentAccess } from "./NewStudentAccess";
 
 export const metadata = { title: "Alumnos" };
 
@@ -47,33 +48,16 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <span className="text-xs text-black/50">Correo para crear su contraseña, o su correo como contraseña</span>
         </summary>
         <ActionForm action={createStudent} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">Correo *</label>
-            <input name="email" type="email" required className="input" />
-          </div>
-          <div>
-            <label className="label">Nombre completo *</label>
-            <input name="full_name" required className="input" />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="label">Teléfono / WhatsApp</label>
-            <input name="phone" className="input" />
-          </div>
-          <fieldset className="space-y-2 rounded-lg border border-black/10 p-3 sm:col-span-2">
-            <legend className="px-1 text-xs text-black/60">¿Cómo entrará por primera vez?</legend>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="radio" name="access_mode" value="invite" defaultChecked className="mt-1" />
-              <span><b>Enviarle un correo</b> para que cree su contraseña.</span>
-            </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="radio" name="access_mode" value="email" className="mt-1" />
-              <span>
-                <b>Su contraseña será su mismo correo</b> (no se envía correo). Tú le avisas; dentro de la plataforma verá un aviso para cambiarla
-                cuando quiera.
-              </span>
-            </label>
-            <p className="text-xs text-black/50">Si el correo ya tenía cuenta, su contraseña no cambia.</p>
-          </fieldset>
+          <NewStudentAccess>
+            <div>
+              <label className="label">Nombre completo *</label>
+              <input name="full_name" required className="input" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Teléfono / WhatsApp</label>
+              <input name="phone" className="input" />
+            </div>
+          </NewStudentAccess>
           <EnrollmentFields courses={courses ?? []} />
           <div className="sm:col-span-2">
             <button className="btn-primary">Crear alumno</button>

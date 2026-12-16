@@ -17,10 +17,10 @@ export default async function StudentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ creado?: string }>;
+  searchParams: Promise<{ creado?: string; aviso?: string }>;
 }) {
   const { id } = await params;
-  const { creado } = await searchParams;
+  const { creado, aviso } = await searchParams;
   const { supabase } = await requireAdmin();
 
   const { data: student } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle<Profile>();
@@ -40,11 +40,17 @@ export default async function StudentPage({
       <Link href="/admin/alumnos" className="text-sm text-black/50 hover:text-black">← Alumnos</Link>
 
       {creado && (
-        <div className="card border-emerald-200 bg-emerald-50 text-sm text-emerald-900">
+        <div className={`card text-sm ${creado === "correo" && aviso !== "enviado" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
           {creado === "nuevo"
             ? "Alumno creado. Le enviamos un correo de invitación para crear su contraseña."
             : creado === "correo"
-              ? "Alumno creado. Su usuario y su contraseña son su mismo correo (en minúsculas). Avísale que entre en alumnos.bioinstitutoerikarias.com; ahí verá un aviso para cambiar su contraseña."
+              ? `Alumno creado. Su usuario y su contraseña son su mismo correo (en minúsculas). ${
+                  aviso === "enviado"
+                    ? "Le enviamos un correo con sus datos de acceso."
+                    : aviso === "error"
+                      ? "No se pudo enviar el correo de bienvenida: avísale tú que entre en alumnos.bioinstitutoerikarias.com."
+                      : "El correo de bienvenida no se envió porque el envío de correos de la plataforma no está configurado (SMTP en Netlify): avísale tú que entre en alumnos.bioinstitutoerikarias.com."
+                }`
               : "Este correo ya tenía cuenta: se actualizaron sus datos (su contraseña no cambió y no se envió invitación nueva)."}
         </div>
       )}
