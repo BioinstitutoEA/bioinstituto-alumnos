@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { BlocksView } from "@/components/BlocksView";
+import { CopyCode } from "@/components/CopyCode";
 import type { Block } from "@/lib/blocks";
 import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
@@ -45,12 +46,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.from("lessons").select("id, course_id").in("course_id", activeIds),
     supabase.from("lesson_progress").select("lesson_id").eq("user_id", profile.id),
     supabase.from("course_live").select("*").in("course_id", activeIds),
-    supabase.from("site_settings").select("welcome_blocks").eq("id", 1).maybeSingle<{ welcome_blocks: Block[] }>(),
+    supabase.from("site_settings").select("*").eq("id", 1).maybeSingle<{ welcome_blocks: Block[]; student_code?: string; student_percent?: number; events_url?: string }>(),
   ]);
   const done = new Set((progress ?? []).map((p) => p.lesson_id));
   const liveBy = new Map((lives as CourseLive[] | null ?? []).map((l) => [l.course_id, l]));
 
   const firstName = profile.full_name.split(" ")[0];
+  const studentCode = site?.student_code?.trim() || "SOY EL ARTE DE SANAR";
+  const studentPercent = site?.student_percent ?? 10;
+  const eventsUrl = site?.events_url?.trim() || "https://linktr.ee/erikarias";
+  const eventsExternal = /^https?:\/\//.test(eventsUrl);
   const showClone = await cloneOpen();
 
   return (
@@ -64,6 +69,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <h1 className="h1">Hola{firstName ? `, ${firstName}` : ""}</h1>
         <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto Erik Arias.</p>
       </div>
+
+      <section className="card flex flex-wrap items-center justify-between gap-4 border-accent/30">
+        <div className="space-y-1">
+          <div className="font-semibold">Seminarios, talleres y certificaciones</div>
+          {studentPercent > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-black/70">
+              <span>Por ser alumno tienes <strong>{studentPercent}% de descuento</strong> al inscribirte con tu código:</span>
+              <CopyCode code={studentCode} />
+            </div>
+          ) : (
+            <p className="text-sm text-black/60">Seminarios, talleres, certificaciones y cursos de Bioinstituto Erik Arias.</p>
+          )}
+        </div>
+        <a href={eventsUrl} className="btn-primary" {...(eventsExternal ? { target: "_blank", rel: "noopener" } : {})}>
+          Próximos eventos
+        </a>
+      </section>
 
       {(site?.welcome_blocks?.length ?? 0) > 0 && (
         <section className="card">

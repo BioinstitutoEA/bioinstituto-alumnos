@@ -45,6 +45,24 @@ export async function saveSiteWelcome(_: ActionResult, fd: FormData): Promise<Ac
   return { ok: "Bienvenida general guardada." };
 }
 
+/** Botón "Próximos eventos" y código de descuento de alumno (inicio de la academia). */
+export async function saveStudentPerks(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { supabase } = await assertAdmin();
+  const code = String(fd.get("student_code") ?? "").trim().slice(0, 60);
+  const percent = Math.floor(Number(fd.get("student_percent")));
+  const eventsUrl = String(fd.get("events_url") ?? "").trim();
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return { error: "El descuento debe ser de 0 a 100 (0 = no mostrar código)." };
+  const letters = code.normalize("NFD").replace(/[^A-Za-z0-9_-]/g, "");
+  if (percent > 0 && (letters.length < 3 || letters.length > 30)) return { error: "El código debe tener de 3 a 30 letras o números (los espacios no cuentan)." };
+  if (eventsUrl && !/^(https?:\/\/|\/)/.test(eventsUrl)) return { error: "El enlace debe empezar con https:// (o con / para una página de la plataforma)." };
+  const { error } = await supabase
+    .from("site_settings")
+    .upsert({ id: 1, student_code: code || "SOY EL ARTE DE SANAR", student_percent: percent, events_url: eventsUrl || "https://linktr.ee/erikarias", updated_at: new Date().toISOString() });
+  if (error) return { error: error.message.includes("student_") || error.message.includes("events_url") ? "Falta correr el SQL 0012 en Supabase." : error.message };
+  revalidatePath("/", "layout");
+  return { ok: "Guardado." };
+}
+
 // ======================= ZOOM =======================
 
 /** Crea la reunión de Zoom del curso (un solo enlace para todas las sesiones). */
