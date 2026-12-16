@@ -43,10 +43,48 @@ export async function findCoupon(courseId: string, rawCode: string): Promise<{ c
     .eq("course_id", courseId)
     .eq("code", code)
     .maybeSingle<Coupon>();
+  if (!data) {
+    const student = await studentCoupon(courseId, code);
+    if (student) return { coupon: student };
+  } else if (data.is_student) {
+    // Cupón del código de alumno: sigue el porcentaje actual del panel (0 = código apagado).
+    const s = await studentSettings();
+    if (!s || normalizeCode(s.student_code) !== code || s.student_percent <= 0) return { error: "Ese cupón no existe o ya no está activo." };
+    if (data.percent !== s.student_percent) {
+      await createAdminClient().from("coupons").update({ percent: s.student_percent, paypal_plan_id: null, paypal_plan_key: null }).eq("id", data.id);
+      data.percent = s.student_percent;
+      data.paypal_plan_id = null;
+      data.paypal_plan_key = null;
+    }
+  }
   if (!data || !data.active) return { error: "Ese cupón no existe o ya no está activo." };
   if (data.expires_at && new Date(data.expires_at) < new Date()) return { error: "Ese cupón ya venció." };
   if (data.max_uses && (await couponUses(data.id)) >= data.max_uses) return { error: "Ese cupón ya se agotó." };
   return { coupon: data };
+}
+
+async function studentSettings() {
+  const { data } = await createAdminClient()
+    .from("site_settings")
+    .select("student_code, student_percent")
+    .eq("id", 1)
+    .maybeSingle<{ student_code: string; student_percent: number }>();
+  return data;
+}
+
+/**
+ * Código de alumno (p. ej. "SOY EL ARTE DE SANAR"): vale en cualquier curso o evento.
+ * La primera vez que se usa en un curso se crea su cupón, para que pagos, reportes y PayPal funcionen igual que con los demás.
+ */
+async function studentCoupon(courseId: string, code: string) {
+  const s = await studentSettings();
+  if (!s || s.student_percent <= 0 || normalizeCode(s.student_code) !== code) return null;
+  const admin = createAdminClient();
+  await admin
+    .from("coupons")
+    .upsert({ course_id: courseId, code, percent: s.student_percent, applies_to: "all", is_student: true }, { onConflict: "course_id,code", ignoreDuplicates: true });
+  const { data } = await admin.from("coupons").select("*").eq("course_id", courseId).eq("code", code).maybeSingle<Coupon>();
+  return data && data.active ? data : null;
 }
 
 /** Mensaje si el cupón no aplica a la forma de pago elegida. */

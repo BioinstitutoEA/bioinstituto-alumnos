@@ -222,5 +222,7 @@ export interface Coupon {
   active: boolean;
   paypal_plan_id: string | null;
   paypal_plan_key: string | null;
+  /** Creado desde el código de alumno (Admin → Bienvenida general). */
+  is_student?: boolean;
   created_at: string;
 }
