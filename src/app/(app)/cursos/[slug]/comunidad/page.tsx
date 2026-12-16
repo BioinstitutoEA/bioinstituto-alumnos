@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { course } = await loadCourse((await params).slug);
-  return { title: `Comunidad · ${course.title}` };
+  return { title: `Chat · ${course.title}` };
 }
 
 /** Texto del alumno tal cual (sin formato), con los enlaces clicables. */
@@ -140,7 +140,7 @@ export default async function CommunityPage({ params, searchParams }: { params: 
       <div>
         {back}
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="h1">Comunidad</h1>
+          <h1 className="h1">Chat. Comunidad del curso</h1>
           {course.community_enabled === false && <Badge tone="bad">Cerrada para los alumnos</Badge>}
         </div>
         <p className="mt-1 text-sm text-black/60">
