@@ -76,6 +76,20 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </section>
       )}
 
+      {hasAccess && (course.community_enabled === true || (isAdmin && course.community_enabled === false)) && (
+        <section className="card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="h2">Comunidad del curso</h2>
+            <p className="text-sm text-black/70">
+              {course.community_enabled === false
+                ? "Cerrada para los alumnos (solo tú la ves)."
+                : "Conversa con las demás personas inscritas: dudas, experiencias y avances."}
+            </p>
+          </div>
+          <Link href={`/cursos/${course.slug}/comunidad`} className="btn-primary">Entrar a la comunidad</Link>
+        </section>
+      )}
+
       {hasAccess && course.modality !== "in_person" && live?.zoom_url && (
         <section className="card flex flex-col gap-4 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
           <div>

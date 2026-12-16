@@ -42,6 +42,8 @@ export interface Course {
   price_full_mxn?: number | null;
   enrollment_open: boolean;
   includes_clone: boolean;
+  /** Comunidad del curso abierta (SQL 0013). Falta si no se ha corrido. */
+  community_enabled?: boolean;
   paypal_product_id: string | null;
   paypal_plan_id: string | null;
   paypal_plan_key: string | null;

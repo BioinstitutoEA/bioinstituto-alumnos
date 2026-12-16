@@ -8,6 +8,7 @@ const NAV = [
   { href: "/admin", label: "Resumen" },
   { href: "/admin/alumnos", label: "Alumnos" },
   { href: "/admin/cursos", label: "Cursos y eventos" },
+  { href: "/admin/comunidades", label: "Comunidades" },
   { href: "/admin/bienvenida", label: "Bienvenida" },
   { href: "/admin/pagos", label: "Pagos" },
   { href: "/admin/legal", label: "Textos legales" },
