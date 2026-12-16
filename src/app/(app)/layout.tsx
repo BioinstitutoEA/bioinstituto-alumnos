@@ -5,7 +5,9 @@ import { cloneOpen } from "@/lib/clone/access";
 import { signOut } from "../(public)/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { supabase, profile } = await requireUser();
+  const { supabase, user, profile } = await requireUser();
+  // Cuenta registrada por el admin con su correo como contraseña: invitar a cambiarla.
+  const passwordIsEmail = user.user_metadata?.password_is_email === true;
   const showClone = profile.role === "admin" || (await cloneOpen());
 
   // Registra la última visita (como máximo cada 10 minutos).
@@ -34,6 +36,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </nav>
         </div>
       </header>
+      {passwordIsEmail && (
+        <div className="border-b border-amber-200 bg-amber-50">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900">
+            <span>Tu contraseña es tu correo. Para proteger tu cuenta, cámbiala por una tuya.</span>
+            <Link href="/nueva-contrasena" className="font-medium underline">Cambiar contraseña</Link>
+          </div>
+        </div>
+      )}
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
     </div>
   );

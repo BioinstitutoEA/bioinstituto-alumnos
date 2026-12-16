@@ -16,7 +16,11 @@ export async function signIn(_: ActionResult, fd: FormData): Promise<ActionResul
   if (!email || !password) return { error: "Escribe tu correo y contraseña." };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  let { error } = await supabase.auth.signInWithPassword({ email, password });
+  // Cuentas cuya contraseña es su correo: aceptar mayúsculas o espacios de más al escribirlo.
+  if (error && password.includes("@") && password.trim().toLowerCase() !== password) {
+    ({ error } = await supabase.auth.signInWithPassword({ email, password: password.trim().toLowerCase() }));
+  }
   if (error) {
     if (error.message.toLowerCase().includes("email not confirmed"))
       return { error: "Aún no activas tu cuenta. Revisa el correo de invitación o usa “Olvidé mi contraseña”." };
@@ -52,7 +56,7 @@ export async function updatePassword(_: ActionResult, fd: FormData): Promise<Act
   if (password !== confirm) return { error: "Las contraseñas no coinciden." };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser({ password, data: { password_is_email: false } });
   if (error) return { error: "No se pudo guardar. El enlace pudo haber expirado; solicita uno nuevo." };
   redirect("/?bienvenida=1");
 }

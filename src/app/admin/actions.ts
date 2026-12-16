@@ -15,19 +15,33 @@ const strOrNull = (fd: FormData, k: string) => str(fd, k) || null;
 
 // ======================= ALUMNOS =======================
 
-/** Crea (o encuentra) al alumno, le envía la invitación por correo y opcionalmente lo inscribe. */
+/**
+ * Crea (o encuentra) al alumno y opcionalmente lo inscribe. Acceso de una cuenta nueva:
+ *  - "invite": le llega el correo para crear su contraseña (como siempre);
+ *  - "email": su contraseña es su mismo correo (sin correo); luego la cambia desde Mi cuenta.
+ */
 export async function createStudent(_: ActionResult, fd: FormData): Promise<ActionResult> {
   await assertAdmin();
   const admin = createAdminClient();
   const email = str(fd, "email").toLowerCase();
   const full_name = str(fd, "full_name");
   const phone = strOrNull(fd, "phone");
+  const mode = str(fd, "access_mode") === "email" ? "email" : "invite";
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Correo no válido." };
 
   let userId: string;
   const { data: existing } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
   if (existing) {
     userId = existing.id;
+  } else if (mode === "email") {
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: email,
+      email_confirm: true,
+      user_metadata: { full_name, password_is_email: true },
+    });
+    if (error || !data.user) return { error: `No se pudo crear la cuenta: ${passwordError(error?.message)}` };
+    userId = data.user.id;
   } else {
     const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name },
@@ -46,7 +60,34 @@ export async function createStudent(_: ActionResult, fd: FormData): Promise<Acti
   }
 
   revalidatePath("/admin/alumnos");
-  redirect(`/admin/alumnos/${userId}?creado=${existing ? "existente" : "nuevo"}`);
+  redirect(`/admin/alumnos/${userId}?creado=${existing ? "existente" : mode === "email" ? "correo" : "nuevo"}`);
+}
+
+/** Mensaje claro si Supabase rechaza la contraseña (p. ej. por reglas de seguridad de contraseñas). */
+function passwordError(msg?: string) {
+  const m = (msg ?? "").toLowerCase();
+  if (m.includes("password")) return "Supabase no aceptó el correo como contraseña (revisa Authentication → Policies / Password requirements). Usa mejor la opción de enviar correo.";
+  if (m.includes("already") || m.includes("registered")) return "ese correo ya tiene cuenta.";
+  return msg ?? "error desconocido";
+}
+
+/** Pone el correo del alumno como su contraseña (para cuentas que el admin registra a mano). */
+export async function setEmailAsPassword(userId: string): Promise<ActionResult> {
+  const { profile: me } = await assertAdmin();
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data.user?.email) return { error: "No se encontró el usuario." };
+  if (data.user.id === me.id) return { error: "No puedes cambiar tu propia contraseña desde aquí." };
+  const { data: prof } = await admin.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (prof?.role === "admin") return { error: "No se puede usar con cuentas de administrador." };
+  const email = data.user.email.toLowerCase();
+  const { error: upErr } = await admin.auth.admin.updateUserById(userId, {
+    password: email,
+    email_confirm: true,
+    user_metadata: { ...(data.user.user_metadata ?? {}), password_is_email: true },
+  });
+  if (upErr) return { error: passwordError(upErr.message) };
+  return { ok: `Listo. Ahora entra con su correo como usuario y como contraseña: ${email}` };
 }
 
 export async function updateStudent(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {

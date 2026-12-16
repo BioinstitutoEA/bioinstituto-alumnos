@@ -7,7 +7,7 @@ import { accessInfo, PLAN_LABEL } from "@/lib/access";
 import { requireAdmin } from "@/lib/auth";
 import { fmtDate, money, toDateInput } from "@/lib/format";
 import type { Course, Enrollment, Payment, Profile } from "@/lib/types";
-import { deleteEnrollment, enrollStudent, registerPayment, sendAccessEmail, updateEnrollment, updateStudent } from "../../actions";
+import { deleteEnrollment, enrollStudent, registerPayment, sendAccessEmail, setEmailAsPassword, updateEnrollment, updateStudent } from "../../actions";
 import { EnrollmentFields, ProviderSelect } from "../../EnrollmentFields";
 
 type Enr = Enrollment & { course: Pick<Course, "id" | "title" | "slug" | "installments_total"> };
@@ -43,7 +43,9 @@ export default async function StudentPage({
         <div className="card border-emerald-200 bg-emerald-50 text-sm text-emerald-900">
           {creado === "nuevo"
             ? "Alumno creado. Le enviamos un correo de invitación para crear su contraseña."
-            : "Este correo ya tenía cuenta: se actualizaron sus datos (no se envió invitación nueva)."}
+            : creado === "correo"
+              ? "Alumno creado. Su usuario y su contraseña son su mismo correo (en minúsculas). Avísale que entre en alumnos.bioinstitutoerikarias.com; ahí verá un aviso para cambiar su contraseña."
+              : "Este correo ya tenía cuenta: se actualizaron sus datos (su contraseña no cambió y no se envió invitación nueva)."}
         </div>
       )}
 
@@ -71,6 +73,12 @@ export default async function StudentPage({
           <ActionForm action={sendAccessEmail.bind(null, id)}>
             <button className="btn-secondary w-full">Enviar correo de acceso / contraseña</button>
           </ActionForm>
+          {student?.role !== "admin" && (
+            <ActionForm action={setEmailAsPassword.bind(null, id)}>
+              <button className="btn-secondary w-full">Usar su correo como contraseña</button>
+              <p className="mt-1 text-xs text-black/50">Reemplaza su contraseña actual por su correo, sin enviarle nada. Úsalo si no le llega el correo.</p>
+            </ActionForm>
+          )}
         </section>
 
         <div className="space-y-6">
