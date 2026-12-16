@@ -8,6 +8,7 @@ import type { Course, Enrollment, Payment } from "@/lib/types";
 import { PROVIDER_LABEL } from "@/lib/payments/config";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { cancelMyMembership, openCardPortal, updateMyProfile } from "../actions";
+import { PhoneInput } from "@/components/PhoneInput";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -42,7 +43,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
           <div>
             <label className="label" htmlFor="phone">Teléfono / WhatsApp</label>
-            <input className="input" id="phone" name="phone" defaultValue={profile.phone ?? ""} />
+            <PhoneInput id="phone" defaultValue={profile.phone} />
           </div>
           <button className="btn-primary">Guardar</button>
         </ActionForm>

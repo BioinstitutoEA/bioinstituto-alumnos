@@ -11,6 +11,7 @@ import { BlocksView } from "@/components/BlocksView";
 import { RichText } from "@/components/RichText";
 import { startCheckout } from "../actions";
 import { CheckoutOptions } from "./CheckoutOptions";
+import { PhoneInput } from "@/components/PhoneInput";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,7 @@ export default async function EnrollPage({
     .filter((p) => p.currencies.length > 0);
   const providers = providerOptions.map((p) => p.id);
   // Se propone la moneda del país del visitante: México → pesos; zona euro → euros.
-  const country = alts.length ? await visitorCountry() : null;
+  const country = await visitorCountry();
   const suggested = country === "MX" ? "MXN" : country && EURO_COUNTRIES.has(country) ? "EUR" : null;
   const defaultCurrency = currencyOptions.some((o) => o.currency === suggested) ? suggested! : currencyOptions[0].currency;
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
@@ -204,7 +205,7 @@ export default async function EnrollPage({
               </div>
               <div>
                 <label className="label" htmlFor="phone">WhatsApp</label>
-                <input className="input" id="phone" name="phone" defaultValue={profile?.phone ?? ""} />
+                <PhoneInput id="phone" defaultValue={profile?.phone} defaultCountry={country} />
               </div>
             </CheckoutOptions>
             <label className="flex items-start gap-2 text-xs text-black/70">

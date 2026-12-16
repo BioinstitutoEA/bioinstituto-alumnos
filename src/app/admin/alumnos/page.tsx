@@ -6,6 +6,7 @@ import type { Profile } from "@/lib/types";
 import { createStudent } from "../actions";
 import { EnrollmentFields } from "../EnrollmentFields";
 import { NewStudentAccess } from "./NewStudentAccess";
+import { PhoneInput } from "@/components/PhoneInput";
 
 export const metadata = { title: "Alumnos" };
 
@@ -57,7 +58,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
             </div>
             <div className="sm:col-span-2">
               <label className="label">Teléfono / WhatsApp</label>
-              <input name="phone" className="input" />
+              <PhoneInput />
             </div>
           </NewStudentAccess>
           <EnrollmentFields courses={courses ?? []} />

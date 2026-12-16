@@ -9,6 +9,7 @@ import { fmtDate, money, toDateInput } from "@/lib/format";
 import type { Course, Enrollment, Payment, Profile } from "@/lib/types";
 import { deleteEnrollment, deleteStudent, enrollStudent, registerPayment, sendAccessEmail, setEmailAsPassword, updateEnrollment, updateStudent } from "../../actions";
 import { EnrollmentFields, ProviderSelect } from "../../EnrollmentFields";
+import { PhoneInput } from "@/components/PhoneInput";
 
 type Enr = Enrollment & { course: Pick<Course, "id" | "title" | "slug" | "installments_total"> };
 
@@ -72,7 +73,7 @@ export default async function StudentPage({
             </div>
             <div>
               <label className="label">Teléfono / WhatsApp</label>
-              <input name="phone" defaultValue={student.phone ?? ""} className="input" />
+              <PhoneInput defaultValue={student.phone} />
             </div>
             <button className="btn-secondary">Guardar datos</button>
           </ActionForm>
