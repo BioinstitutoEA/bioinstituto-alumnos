@@ -11,9 +11,9 @@ export const metadata = { title: "Alumnos" };
 
 type Row = Profile & { enrollments: { id: string; enrollment_active: boolean }[] };
 
-export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function StudentsPage({ searchParams }: { searchParams: Promise<{ q?: string; borrado?: string }> }) {
   const { supabase } = await requireAdmin();
-  const { q = "" } = await searchParams;
+  const { q = "", borrado } = await searchParams;
 
   let query = supabase
     .from("profiles")
@@ -41,6 +41,8 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <button className="btn-secondary">Buscar</button>
         </form>
       </div>
+
+      {borrado && <p className="card border-emerald-200 bg-emerald-50 text-sm text-emerald-900">Alumno borrado. Ya no puede entrar a la plataforma.</p>}
 
       <details className="card">
         <summary className="flex items-center justify-between">

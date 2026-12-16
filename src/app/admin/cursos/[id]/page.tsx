@@ -11,7 +11,7 @@ import { fmtDate, toDateTimeInput } from "@/lib/format";
 import type { Course, CourseLive, CourseMaterial, CourseModule, CourseVenue, Enrollment, Lesson, Profile } from "@/lib/types";
 import { ticketCode } from "@/lib/email/purchase";
 import { zoomConfigured } from "@/lib/zoom";
-import { addLessons, deleteLesson, notifyEnrolled, updateCourse, updateLesson, updateLive, updateVenue } from "../../actions";
+import { addLessons, deleteCourse, deleteLesson, notifyEnrolled, updateCourse, updateLesson, updateLive, updateVenue } from "../../actions";
 import { loadWixPlansSafe } from "@/lib/wix/api";
 import { CourseFields } from "../CourseFields";
 import {
@@ -443,6 +443,26 @@ export default async function CourseAdminPage({ params, searchParams }: { params
             </label>
             <div className="sm:col-span-2"><button className="btn-primary">Guardar curso</button></div>
           </ActionForm>
+          <details className="mt-6 rounded-lg border border-red-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium text-red-800">Cerrar o borrar este curso / evento / membresía</summary>
+            <div className="mt-2 space-y-3 text-sm text-black/70">
+              <p>
+                <b>Para cerrarlo sin borrar nada:</b> arriba quita “A la venta” (ya no se puede comprar) y/o “Publicado” (los inscritos dejan de verlo) y da
+                “Guardar curso”. Puedes volver a abrirlo cuando quieras.
+              </p>
+              <p>
+                <b>Borrarlo definitivamente</b> elimina sus clases, materiales, módulos, cupones, chat e inscripciones ({enrollments.length}), y cancela los
+                cobros automáticos de sus inscritos. Los alumnos conservan su cuenta y sus otros cursos; el historial de pagos se conserva. No se puede deshacer.
+              </p>
+              <ActionForm action={deleteCourse.bind(null, id)} className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label className="label">Escribe BORRAR para confirmar</label>
+                  <input name="confirm" className="input w-40" autoComplete="off" required />
+                </div>
+                <button className="btn-secondary border-red-300 text-red-700 hover:bg-red-50">Borrar definitivamente</button>
+              </ActionForm>
+            </div>
+          </details>
         </section>
       )}
 

@@ -14,7 +14,8 @@ export const metadata = { title: "Cursos" };
 
 type Row = Course & { lessons: { count: number }[]; enrollments: { enrollment_active: boolean }[] };
 
-export default async function CoursesPage() {
+export default async function CoursesPage({ searchParams }: { searchParams: Promise<{ borrado?: string }> }) {
+  const { borrado } = await searchParams;
   const { supabase } = await requireAdmin();
   const [{ data }, wixPlans] = await Promise.all([
     supabase.from("courses").select("*, lessons(count), enrollments(enrollment_active)").order("created_at", { ascending: false }),
@@ -25,6 +26,7 @@ export default async function CoursesPage() {
   return (
     <div className="space-y-6">
       <h1 className="h1">Cursos y eventos</h1>
+      {borrado && <p className="card border-emerald-200 bg-emerald-50 text-sm text-emerald-900">Curso borrado.</p>}
 
       <details className="card">
         <summary className="h2 text-brand">+ Crear curso, evento o membresía</summary>

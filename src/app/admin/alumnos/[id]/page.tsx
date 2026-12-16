@@ -7,7 +7,7 @@ import { accessInfo, PLAN_LABEL } from "@/lib/access";
 import { requireAdmin } from "@/lib/auth";
 import { fmtDate, money, toDateInput } from "@/lib/format";
 import type { Course, Enrollment, Payment, Profile } from "@/lib/types";
-import { deleteEnrollment, enrollStudent, registerPayment, sendAccessEmail, setEmailAsPassword, updateEnrollment, updateStudent } from "../../actions";
+import { deleteEnrollment, deleteStudent, enrollStudent, registerPayment, sendAccessEmail, setEmailAsPassword, updateEnrollment, updateStudent } from "../../actions";
 import { EnrollmentFields, ProviderSelect } from "../../EnrollmentFields";
 
 type Enr = Enrollment & { course: Pick<Course, "id" | "title" | "slug" | "installments_total"> };
@@ -84,6 +84,23 @@ export default async function StudentPage({
               <button className="btn-secondary w-full">Usar su correo como contraseña</button>
               <p className="mt-1 text-xs text-black/50">Reemplaza su contraseña actual por su correo, sin enviarle nada. Úsalo si no le llega el correo.</p>
             </ActionForm>
+          )}
+          {student.role !== "admin" && (
+            <details className="rounded-lg border border-red-200 p-3">
+              <summary className="cursor-pointer text-sm font-medium text-red-800">Dar de baja y borrar alumno</summary>
+              <div className="mt-2 space-y-2 text-xs text-black/70">
+                <p>
+                  Para quitarle solo un curso, usa “Retirar acceso” o “Quitar” en ese curso (a la derecha). Esto en cambio <b>borra su cuenta por completo</b>:
+                  ya no podrá entrar, se quitan todas sus inscripciones y sus mensajes del chat, y se cancelan sus cobros automáticos. Su historial de pagos se
+                  conserva. No se puede deshacer.
+                </p>
+                <ActionForm action={deleteStudent.bind(null, id)} className="space-y-2">
+                  <label className="label">Para confirmar, escribe su correo: {student.email}</label>
+                  <input name="confirm" className="input" autoComplete="off" required />
+                  <button className="btn-secondary w-full border-red-300 text-red-700 hover:bg-red-50">Borrar alumno definitivamente</button>
+                </ActionForm>
+              </div>
+            </details>
           )}
         </section>
 

@@ -236,8 +236,77 @@ export async function registerPayment(enrollmentId: string, userId: string, _: A
 
 export async function deleteEnrollment(enrollmentId: string, userId: string) {
   const { supabase } = await assertAdmin();
+  // Antes de quitar la inscripción, detener su cobro automático (si tiene) para que no le sigan cobrando.
+  const { data: enr } = await supabase.from("enrollments").select("id, subscription_provider, subscription_id").eq("id", enrollmentId).maybeSingle();
+  await stopSubscriptions(enr ? [enr] : []);
   await supabase.from("enrollments").delete().eq("id", enrollmentId);
   revalidatePath(`/admin/alumnos/${userId}`);
+}
+
+type SubRow = { id: string; subscription_provider: string | null; subscription_id: string | null };
+
+/** Cancela en Stripe / Mercado Pago / PayPal los cobros mensuales de estas inscripciones. Devuelve cuántos fallaron. */
+async function stopSubscriptions(rows: SubRow[]) {
+  const withSub = rows.filter((r) => r.subscription_provider && r.subscription_id);
+  if (!withSub.length) return 0;
+  const { cancelSubscription } = await import("@/lib/payments/subscriptions");
+  let failed = 0;
+  for (const r of withSub) {
+    try {
+      await cancelSubscription(r.subscription_provider!, r.subscription_id!);
+    } catch (e) {
+      failed++;
+      console.error("stopSubscriptions", r.subscription_provider, r.subscription_id, e instanceof Error ? e.message : e);
+    }
+  }
+  return failed;
+}
+
+/**
+ * Borra al alumno por completo: su cuenta (ya no puede entrar), inscripciones y publicaciones del chat.
+ * Antes detiene sus cobros automáticos. El historial de pagos se conserva (sin la cuenta).
+ */
+export async function deleteStudent(userId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const { profile: me } = await assertAdmin();
+  const admin = createAdminClient();
+  const { data: student } = await admin.from("profiles").select("id, email, role").eq("id", userId).maybeSingle();
+  if (!student) return { error: "No se encontró al alumno." };
+  if (student.id === me.id) return { error: "No puedes borrar tu propia cuenta." };
+  if (student.role === "admin") return { error: "Es una cuenta de administrador: no se puede borrar desde aquí." };
+  if (str(fd, "confirm").toLowerCase() !== String(student.email).toLowerCase()) {
+    return { error: "Para confirmar, escribe exactamente el correo del alumno." };
+  }
+  const { data: enrs } = await admin.from("enrollments").select("id, subscription_provider, subscription_id").eq("user_id", userId);
+  const failed = await stopSubscriptions((enrs ?? []) as SubRow[]);
+  if (failed) {
+    return { error: `No se pudo cancelar ${failed} cobro(s) automático(s) en el medio de pago. Cancélalo(s) ahí primero (o intenta de nuevo) para que no le sigan cobrando.` };
+  }
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) return { error: `No se pudo borrar la cuenta: ${error.message}` };
+  revalidatePath("/admin/alumnos");
+  redirect("/admin/alumnos?borrado=1");
+}
+
+/**
+ * Borra un curso, taller, evento o membresía con todo su contenido, inscripciones, cupones y chat.
+ * Antes detiene los cobros automáticos de sus inscritos. El historial de pagos se conserva.
+ */
+export async function deleteCourse(courseId: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  await assertAdmin();
+  const admin = createAdminClient();
+  const { data: course } = await admin.from("courses").select("id, title").eq("id", courseId).maybeSingle();
+  if (!course) return { error: "No se encontró el curso." };
+  if (str(fd, "confirm").toUpperCase() !== "BORRAR") return { error: "Para confirmar, escribe BORRAR en la casilla." };
+  const { data: enrs } = await admin.from("enrollments").select("id, subscription_provider, subscription_id").eq("course_id", courseId);
+  const failed = await stopSubscriptions((enrs ?? []) as SubRow[]);
+  if (failed) {
+    return { error: `No se pudo cancelar ${failed} cobro(s) automático(s) en el medio de pago. Intenta de nuevo o cancélalos ahí primero.` };
+  }
+  const { error } = await admin.from("courses").delete().eq("id", courseId);
+  if (error) return { error: `No se pudo borrar: ${error.message}` };
+  revalidatePath("/admin/cursos");
+  revalidatePath("/inscripcion");
+  redirect("/admin/cursos?borrado=1");
 }
 
 // ======================= CURSOS =======================
