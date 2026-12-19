@@ -49,6 +49,8 @@ export type FulfillInput = {
   /** Fin del acceso ya calculado (incluye margen). Si se da, reemplaza al cálculo por periodEnd. */
   accessUntil?: Date | null;
   raw?: unknown;
+  /** Pago de mensualidad vencida: detener el cobro automático anterior (falló) aunque no haya uno nuevo. */
+  replaceSubscription?: boolean;
   /** No enviar correo de confirmación (p. ej. al importar historial). */
   silent?: boolean;
 };
@@ -106,7 +108,7 @@ export async function fulfillPayment(original: FulfillInput) {
     const isNewSub = input.kind === "monthly" && input.subscriptionId &&
       (!oldSub || oldSub.id !== input.subscriptionId || oldSub.provider !== input.provider);
     // Se reinscribió con otra suscripción, o pagó el curso completo: detener la anterior para no cobrar doble.
-    if (oldSub && (isNewSub || input.kind === "full" || annual)) {
+    if (oldSub && (isNewSub || input.kind === "full" || annual || input.replaceSubscription)) {
       await cancelSubscription(oldSub.provider, oldSub.id).catch((e) => console.error("cancelSubscription", e));
       patch.subscription_provider = null;
       patch.subscription_id = null;
@@ -240,7 +242,7 @@ export async function getCheckout(id: string | null | undefined) {
 export type CheckoutRow = {
   id: string;
   course_id: string;
-  kind: "monthly" | "full";
+  kind: "monthly" | "full" | "renewal";
   provider: "stripe" | "mercadopago" | "paypal" | "cupon";
   email: string;
   full_name: string;
@@ -257,4 +259,41 @@ export type CheckoutRow = {
   coupon_code: string | null;
   /** Precio sin descuento (si se usó cupón). */
   list_amount: number | null;
+  /** Pago de vencido ("renewal"): cuántas mensualidades cubre. */
+  months?: number | null;
 };
+
+/**
+ * Pago de mensualidad(es) vencida(s) o por adelantado ("renewal").
+ * El acceso se extiende desde la fecha en que venció (no desde hoy): se respeta el día de pago pactado.
+ * Si el pago trae una suscripción nueva (tarjeta), queda como el cobro automático; la anterior se detiene.
+ */
+export async function fulfillRenewal(
+  c: CheckoutRow,
+  p: { externalPaymentId: string; amount: number | null; currency: string; paidAt?: Date | null; subscriptionId?: string | null; raw?: unknown },
+) {
+  const admin = createAdminClient();
+  const months = Math.max(1, c.months ?? 1);
+  const { data: e } = c.enrollment_id
+    ? await admin.from("enrollments").select("access_until").eq("id", c.enrollment_id).maybeSingle<{ access_until: string | null }>()
+    : { data: null };
+  const base = e?.access_until ? new Date(e.access_until) : new Date();
+  return fulfillPayment({
+    provider: c.provider as AnyProvider,
+    courseId: c.course_id,
+    email: c.email,
+    fullName: c.full_name,
+    phone: c.phone,
+    kind: "monthly",
+    months,
+    externalPaymentId: p.externalPaymentId,
+    amount: p.amount,
+    currency: p.currency,
+    paidAt: p.paidAt ?? null,
+    accessUntil: addMonths(base, months),
+    subscriptionId: p.subscriptionId ?? null,
+    replaceSubscription: true,
+    checkoutId: c.id,
+    raw: p.raw,
+  });
+}

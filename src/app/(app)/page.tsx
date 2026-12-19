@@ -3,10 +3,11 @@ import { Badge } from "@/components/Badge";
 import { BlocksView } from "@/components/BlocksView";
 import { CopyCode } from "@/components/CopyCode";
 import type { Block } from "@/lib/blocks";
-import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
+import { accessInfo, MODALITY_LABEL, renewHref, renewPath, renewState } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { cloneOpen } from "@/lib/clone/access";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, money } from "@/lib/format";
+import { renewalQuote } from "@/lib/payments/renewal";
 import type { Course, CourseLive, Enrollment } from "@/lib/types";
 
 export const metadata = { title: "Mis cursos" };
@@ -49,6 +50,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.from("site_settings").select("*").eq("id", 1).maybeSingle<{ welcome_blocks: Block[]; student_code?: string; student_percent?: number; events_url?: string }>(),
   ]);
   const done = new Set((progress ?? []).map((p) => p.lesson_id));
+
+  // Mensualidades vencidas (o por vencer sin cobro automático): se avisan arriba con su botón de pago.
+  const dues = (
+    await Promise.all(
+      rows
+        .map((r) => ({ r, state: renewState(r) }))
+        .filter((x) => x.state)
+        .map(async (x) => ({ ...x, quote: await renewalQuote(x.r, x.r.course).catch(() => null) })),
+    )
+  ).sort((a, b) => (a.state === b.state ? 0 : a.state === "overdue" ? -1 : 1));
   const liveBy = new Map((lives as CourseLive[] | null ?? []).map((l) => [l.course_id, l]));
 
   const firstName = profile.full_name.split(" ")[0];
@@ -65,6 +76,27 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           ¡Listo! Tu contraseña quedó guardada. Bienvenido(a) a la plataforma.
         </div>
       )}
+      {dues.map(({ r, state, quote }) => (
+        <section
+          key={r.id}
+          className={`card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${state === "overdue" ? "border-red-200 bg-red-50" : "border-amber-200 bg-amber-50"}`}
+        >
+          <div className={state === "overdue" ? "text-red-900" : "text-amber-900"}>
+            <div className="text-xs font-semibold uppercase tracking-wide">
+              {state === "overdue" ? "Pago vencido · acceso suspendido" : "Tu mensualidad vence pronto"}
+            </div>
+            <div className="mt-1 font-semibold">{r.course.title}</div>
+            <p className="text-sm opacity-80">
+              {r.access_until ? <>{state === "overdue" ? "Venció el" : "Vence el"} {fmtDate(r.access_until)}</> : "Mensualidad pendiente de pago"}
+              {quote && <> · {quote.months === 1 ? "1 mensualidad" : `${quote.months} mensualidades`}: <strong>{money(quote.total, quote.currency)}</strong></>}
+            </p>
+          </div>
+          <Link href={renewPath(r)} className="btn-primary shrink-0">
+            {state === "overdue" ? "Pagar mensualidad vencida" : "Pagar mensualidad"}
+          </Link>
+        </section>
+      ))}
+
       <div>
         <h1 className="h1">Hola{firstName ? `, ${firstName}` : ""}</h1>
         <p className="text-sm text-black/60">Estos son tus cursos en Bioinstituto Erik Arias.</p>
@@ -142,6 +174,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <div className="mt-auto pt-2">
                   {info.active ? (
                     <Link href={`/cursos/${r.course.slug}`} className="btn-primary w-full">Entrar al curso</Link>
+                  ) : renewState(r) === "overdue" ? (
+                    <Link href={renewPath(r)} className="btn-primary w-full">Pagar mensualidad vencida</Link>
                   ) : renewHref(r.course) && r.status === "active" ? (
                     <a href={renewHref(r.course)!} className="btn-primary w-full">Pagar mensualidad</a>
                   ) : (

@@ -1,5 +1,5 @@
 import "server-only";
-import { fulfillPayment, getCheckout, revokeForRefund } from "../fulfill";
+import { fulfillPayment, fulfillRenewal, getCheckout, revokeForRefund } from "../fulfill";
 import { mp } from "../mercadopago";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,6 +22,16 @@ export async function processPayment(paymentId: string, preapprovalId?: string |
   }
   const checkout = await getCheckout(checkoutId);
   if (!checkout) return "ignored";
+  if (checkout.kind === "renewal") {
+    await fulfillRenewal(checkout, {
+      externalPaymentId: String(p.id),
+      amount: Number(p.transaction_amount ?? checkout.amount),
+      currency: p.currency_id ?? checkout.currency,
+      paidAt: p.date_approved ? new Date(p.date_approved) : null,
+      raw: { payment: p.id, status: p.status },
+    });
+    return "processed";
+  }
   if (checkout.kind === "monthly") subscriptionId = subscriptionId ?? checkout.provider_ref;
 
   await fulfillPayment({
@@ -30,7 +40,7 @@ export async function processPayment(paymentId: string, preapprovalId?: string |
     email: checkout.email,
     fullName: checkout.full_name,
     phone: checkout.phone,
-    kind: checkout.kind,
+    kind: checkout.kind === "monthly" ? "monthly" : "full",
     externalPaymentId: String(p.id),
     amount: Number(p.transaction_amount ?? checkout.amount),
     currency: p.currency_id ?? checkout.currency,

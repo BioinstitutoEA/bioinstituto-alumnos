@@ -1,5 +1,5 @@
 import "server-only";
-import { fullLabel } from "./config";
+import { oneOffLabel } from "./config";
 import crypto from "node:crypto";
 import { siteUrl } from "@/lib/auth";
 import type { Course } from "@/lib/types";
@@ -58,16 +58,18 @@ export async function createMpCheckout(c: CheckoutRow, course: Course) {
     throw new Error(`Moneda no aceptada: tu cuenta de Mercado Pago cobra en ${acc} y este pago está en ${c.currency}.`);
   }
   const success = `${base}/inscripcion/gracias?c=${c.id}`;
-  if (c.kind === "full") {
+  if (c.kind !== "monthly") {
+    // Curso completo, o mensualidades vencidas ("renewal"): un solo cobro.
+    const failure = c.kind === "renewal" ? `${base}/renovar/${c.enrollment_id}?cancelado=1` : `${base}/inscripcion/${course.slug}?cancelado=1`;
     const pref = await mp<{ id: string; init_point: string }>("/checkout/preferences", {
       method: "POST",
       idempotencyKey: c.id,
       body: JSON.stringify({
-        items: [{ id: course.id, title: `${course.title} — ${fullLabel(course)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
+        items: [{ id: course.id, title: `${course.title} — ${oneOffLabel(course, c)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`, quantity: 1, unit_price: Number(c.amount), currency_id: c.currency }],
         payer: { email: c.email, name: c.full_name },
         external_reference: c.id,
         metadata: { checkout_id: c.id },
-        back_urls: { success, pending: success, failure: `${base}/inscripcion/${course.slug}?cancelado=1` },
+        back_urls: { success, pending: success, failure },
         auto_return: "approved",
         notification_url: `${base}/api/webhooks/mercadopago`,
         statement_descriptor: "BIOINSTITUTO",

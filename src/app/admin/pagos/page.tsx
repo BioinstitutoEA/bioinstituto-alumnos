@@ -151,7 +151,7 @@ export default async function PaymentsPage() {
                 <td>{c.full_name}</td>
                 <td>{c.email}{c.phone ? ` · ${c.phone}` : ""}</td>
                 <td>{c.course?.title}</td>
-                <td>{c.kind === "full" ? "Completo" : "Mensual"} · {money(c.amount, c.currency)}</td>
+                <td>{c.kind === "full" ? "Completo" : c.kind === "renewal" ? `Pago de vencido (${c.months ?? 1} mes${(c.months ?? 1) > 1 ? "es" : ""})` : "Mensual"} · {money(c.amount, c.currency)}</td>
                 <td>{PROVIDER_LABEL[c.provider]}</td>
                 <td><Badge tone={c.status === "failed" ? "bad" : "warn"}>{c.status === "pending" ? "Pendiente" : c.status === "failed" ? "Falló" : "Cancelado"}</Badge></td>
                 <td>

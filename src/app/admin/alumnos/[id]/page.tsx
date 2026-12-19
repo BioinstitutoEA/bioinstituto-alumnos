@@ -154,7 +154,7 @@ export default async function StudentPage({
                         <div className="sm:col-span-5">
                           <button className="btn-primary">Registrar y extender acceso</button>
                           <span className="ml-3 text-xs text-black/50">
-                            Si el acceso ya venció, los meses cuentan desde hoy. Al completar {e.course.installments_total} mensualidades el acceso queda de por vida.
+                            Los meses se suman desde la fecha en que vence (aunque ya haya vencido): se respeta su día de pago. Para empezar desde hoy, cambia la fecha en “Editar acceso”. Al completar {e.course.installments_total} mensualidades el acceso queda de por vida.
                           </span>
                         </div>
                       </ActionForm>

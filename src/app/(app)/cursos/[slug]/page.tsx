@@ -1,12 +1,11 @@
 import { RichText } from "@/components/RichText";
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { accessInfo, MODALITY_LABEL, renewHref } from "@/lib/access";
+import { accessInfo, MODALITY_LABEL, renewHref, renewPath, renewState } from "@/lib/access";
 import type { Course, CourseMaterial, Lesson } from "@/lib/types";
 import { BlocksView } from "@/components/BlocksView";
 import { fmtDate } from "@/lib/format";
 import { ticketCode } from "@/lib/email/purchase";
-import { openCardPortal } from "../../actions";
 import { cloneOpen } from "@/lib/clone/access";
 import { loadCourse } from "./data";
 
@@ -49,21 +48,20 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <p className="mt-1 text-sm text-red-900/80">
             {enrollment?.status === "revoked"
               ? "Tu acceso fue retirado. Si crees que es un error, contáctanos."
+              : enrollment && renewState(enrollment) === "overdue"
+                ? `Tu mensualidad ${enrollment.access_until ? `venció el ${fmtDate(enrollment.access_until)}` : "está pendiente de pago"}. Págala aquí y tu acceso se reactiva al momento. Tu día de pago sigue siendo el mismo que acordaste al inicio.`
               : enrollment?.subscription_provider === "wix"
                 ? "No tenemos registrado el pago de tu mensualidad vigente. Si tu tarjeta fue rechazada, actualízala en tu cuenta de erikarias.com o vuelve a contratar el plan; el acceso se reactiva solo en unos minutos."
                 : "No tenemos registrado el pago de tu mensualidad vigente. En cuanto se registre tu pago, el acceso se reactiva automáticamente."}
           </p>
           {enrollment?.status === "active" && (
             <div className="mt-4 flex flex-wrap gap-2">
-              {enrollment.subscription_provider === "stripe" && (
-                <form action={openCardPortal.bind(null, enrollment.id)}>
-                  <button className="btn-primary">Actualizar tarjeta / pagar pendiente</button>
-                </form>
-              )}
-              {renewHref(course) && (
-                <a href={renewHref(course)!} className={enrollment.subscription_provider === "stripe" ? "btn-secondary" : "btn-primary"}>
-                  Pagar mensualidad
-                </a>
+              {renewState(enrollment) === "overdue" ? (
+                <Link href={renewPath(enrollment)} className="btn-primary">Pagar mensualidad vencida</Link>
+              ) : (
+                renewHref(course) && (
+                  <a href={renewHref(course)!} className="btn-primary">Pagar mensualidad</a>
+                )
               )}
             </div>
           )}

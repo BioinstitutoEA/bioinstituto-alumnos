@@ -1,6 +1,6 @@
 import "server-only";
 import type Stripe from "stripe";
-import { fulfillPayment, getCheckout, revokeForRefund } from "../fulfill";
+import { fulfillPayment, fulfillRenewal, getCheckout, revokeForRefund } from "../fulfill";
 import { stripe } from "../stripe";
 
 const id = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
@@ -14,6 +14,15 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<"processed
       if (s.mode !== "payment" || s.payment_status !== "paid") return "ignored";
       const checkout = await getCheckout(s.metadata?.checkout_id ?? s.client_reference_id);
       if (!checkout) return "ignored";
+      if (checkout.kind === "renewal") {
+        await fulfillRenewal(checkout, {
+          externalPaymentId: id(s.payment_intent) ?? s.id,
+          amount: (s.amount_total ?? 0) / 100,
+          currency: s.currency ?? checkout.currency,
+          raw: { session: s.id },
+        });
+        return "processed";
+      }
       await fulfillPayment({
         provider: "stripe",
         courseId: checkout.course_id,
@@ -40,6 +49,17 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<"processed
       if (!checkoutId) checkoutId = (await stripe().subscriptions.retrieve(subscriptionId)).metadata?.checkout_id;
       const checkout = await getCheckout(checkoutId);
       if (!checkout) return "ignored";
+      // Primer cobro de un pago de vencido con tarjeta: lo vencido + cobro automático desde la fecha pactada.
+      if (checkout.kind === "renewal" && checkout.status !== "paid") {
+        await fulfillRenewal(checkout, {
+          externalPaymentId: inv.id!,
+          amount: inv.amount_paid / 100,
+          currency: inv.currency,
+          subscriptionId,
+          raw: { invoice: inv.id },
+        });
+        return "processed";
+      }
       const periodEnd = Math.max(...inv.lines.data.map((l) => l.period.end));
       await fulfillPayment({
         provider: "stripe",

@@ -1,5 +1,5 @@
 import "server-only";
-import { fullLabel } from "./config";
+import { oneOffLabel } from "./config";
 import { siteUrl } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Coupon, Course } from "@/lib/types";
@@ -112,10 +112,11 @@ async function createPlan(course: Course, amount: number, currency: string, cycl
 export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
   const base = siteUrl();
   const returnUrl = `${base}/api/pay/paypal/return?c=${c.id}`;
-  const cancelUrl = `${base}/inscripcion/${course.slug}?cancelado=1`;
+  const cancelUrl = c.kind === "renewal" ? `${base}/renovar/${c.enrollment_id}?cancelado=1` : `${base}/inscripcion/${course.slug}?cancelado=1`;
   const amount = Number(c.amount);
 
-  if (c.kind === "full") {
+  // Curso completo, o mensualidades vencidas ("renewal"): un solo cobro.
+  if (c.kind !== "monthly") {
     const order = await pp<{ id: string; links: { rel: string; href: string }[] }>("/v2/checkout/orders", {
       method: "POST",
       requestId: c.id,
@@ -125,7 +126,7 @@ export async function createPaypalCheckout(c: CheckoutRow, course: Course) {
           {
             reference_id: c.id,
             custom_id: c.id,
-            description: `${course.title} — ${fullLabel(course)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`.slice(0, 127),
+            description: `${course.title} — ${oneOffLabel(course, c)}${c.coupon_code ? ` (cupón ${c.coupon_code})` : ""}`.slice(0, 127),
             amount: { currency_code: c.currency, value: amount.toFixed(2) },
           },
         ],

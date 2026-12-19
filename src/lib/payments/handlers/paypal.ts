@@ -1,5 +1,5 @@
 import "server-only";
-import { fulfillPayment, getCheckout, revokeForRefund } from "../fulfill";
+import { fulfillPayment, fulfillRenewal, getCheckout, revokeForRefund } from "../fulfill";
 import { getPaypalSubscription } from "../paypal";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,7 +11,16 @@ export async function handlePaypalEvent(event: Json): Promise<"processed" | "ign
     // Curso completo (respaldo: normalmente ya se aplicó al regresar de PayPal).
     case "PAYMENT.CAPTURE.COMPLETED": {
       const checkout = await getCheckout(r.custom_id);
-      if (!checkout || checkout.kind !== "full") return "ignored";
+      if (!checkout || checkout.kind === "monthly") return "ignored";
+      if (checkout.kind === "renewal") {
+        await fulfillRenewal(checkout, {
+          externalPaymentId: r.id,
+          amount: Number(r.amount?.value ?? checkout.amount),
+          currency: r.amount?.currency_code ?? checkout.currency,
+          raw: { capture: r.id },
+        });
+        return "processed";
+      }
       await fulfillPayment({
         provider: "paypal",
         courseId: checkout.course_id,

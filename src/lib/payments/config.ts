@@ -43,6 +43,13 @@ export function addMonths(date: Date, months: number) {
   return d;
 }
 
+/** Nombre del cobro de un solo pago (curso completo, boleto, pago anual o mensualidades vencidas). */
+export function oneOffLabel(course: { modality: string }, c: { kind: string; months?: number | null }) {
+  if (c.kind !== "renewal") return fullLabel(course);
+  const n = Math.max(1, c.months ?? 1);
+  return n === 1 ? "mensualidad" : `${n} mensualidades`;
+}
+
 /** Cómo se llama el pago único según el tipo: curso completo, boleto o pago anual (membresía). */
 export function fullLabel(course: { modality: string }) {
   return course.modality === "membership" ? "pago anual" : course.modality === "in_person" ? "boleto" : "curso completo";

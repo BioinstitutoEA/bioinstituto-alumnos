@@ -26,6 +26,25 @@ export function accessInfo(e: Enrollment): { active: boolean; label: string; ton
   return { active, label: `Activo hasta ${fmtDate(e.access_until)}`, tone: days <= 5 ? "warn" : "ok" };
 }
 
+const AUTO_PROVIDERS = ["stripe", "mercadopago", "paypal"];
+
+/**
+ * ¿El alumno debe pagar su mensualidad desde la plataforma?
+ *  · "overdue": venció y no tiene acceso.
+ *  · "soon": vence en 7 días o menos y no tiene cobro automático (puede pagar por adelantado).
+ * Las mensualidades que cobra Wix u Hotmart se pagan en esas plataformas (null).
+ */
+export function renewState(e: Enrollment): "overdue" | "soon" | null {
+  if (e.status !== "active" || e.plan !== "monthly" || e.paid_in_full) return null;
+  if (e.subscription_provider === "wix" || e.subscription_provider === "hotmart") return null;
+  if (!e.enrollment_active) return "overdue";
+  const auto = !!e.subscription_id && AUTO_PROVIDERS.includes(e.subscription_provider ?? "");
+  if (!auto && e.access_until && new Date(e.access_until).getTime() - Date.now() < 7 * 86_400_000) return "soon";
+  return null;
+}
+
+export const renewPath = (e: Pick<Enrollment, "id">) => `/renovar/${e.id}`;
+
 /** A dónde mandar al alumno para pagar/renovar: enlace propio del curso, la página de inscripción o el sitio de pagos. */
 export function renewHref(course: Pick<Course, "slug" | "renew_url" | "enrollment_open" | "price_monthly" | "price_full">) {
   if (course.renew_url) return course.renew_url;

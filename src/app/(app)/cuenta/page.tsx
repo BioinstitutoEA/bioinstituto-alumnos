@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
-import { accessInfo, PLAN_LABEL } from "@/lib/access";
+import { accessInfo, PLAN_LABEL, renewPath, renewState } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, money } from "@/lib/format";
 import type { Course, Enrollment, Payment } from "@/lib/types";
@@ -86,6 +86,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                           Cancelar renovación
                         </ConfirmButton>
                       </form>
+                    )}
+                    {renewState(e) && (
+                      <Link href={renewPath(e)} className={renewState(e) === "overdue" ? "btn-primary text-xs" : "btn-secondary text-xs"}>
+                        {renewState(e) === "overdue" ? "Pagar mensualidad vencida" : "Pagar mensualidad"}
+                      </Link>
                     )}
                     <Badge tone={info.tone}>{info.label}</Badge>
                   </div>
