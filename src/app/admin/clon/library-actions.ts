@@ -109,25 +109,29 @@ export async function saveDriveFolders(_: unknown, fd: FormData): Promise<{ ok?:
 }
 
 /**
- * Sincroniza en este momento: lanza la vuelta larga de fondo (hasta ~13 min).
- * Si la función de fondo no responde, hace una vuelta corta aquí mismo.
+ * "Sincronizar ahora": intenta lanzar la vuelta larga de fondo. No sincroniza aquí mismo,
+ * porque en Netlify esta acción se corta a los ~10 s y la página fallaría.
+ * Aunque no se pueda lanzar, la tarea programada sigue trabajando cada minuto.
  */
 export async function syncDriveNow(): Promise<{ ok?: string; error?: string }> {
   await assertAdmin();
   const { cronToken } = await import("@/lib/cron");
+  let started = false;
   if (process.env.URL) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5_000);
     const bg = await fetch(`${process.env.URL}/.netlify/functions/clon-drive-background`, {
       method: "POST",
       headers: { Authorization: `Bearer ${cronToken()}` },
+      signal: ctrl.signal,
     }).catch(() => null);
-    if (bg?.status === 202) return { ok: "Sincronización en marcha. Tarda hasta 15 minutos; recarga esta página para ver cómo va." };
+    clearTimeout(timer);
+    started = bg?.status === 202;
   }
-  const { syncDrive } = await import("@/lib/clone/drive-sync");
-  try {
-    const r = await syncDrive({ budgetMs: 20_000 });
-    revalidatePath("/admin/clon");
-    return r.ok ? { ok: r.report.split("\n")[0] } : { error: r.report };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
+  revalidatePath("/admin/clon");
+  return {
+    ok: started
+      ? "Sincronización larga en marcha (hasta 15 minutos). Recarga esta página en unos minutos para ver cómo va."
+      : "La sincronización corre sola cada minuto. Recarga esta página en unos minutos para ver cómo bajan los pendientes.",
+  };
 }

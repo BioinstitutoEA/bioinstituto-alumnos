@@ -7,13 +7,13 @@ import { baseName, INTERNAL_NAME } from "./tiers";
 
 /**
  * Sincroniza la biblioteca del clon con las carpetas de Drive de Erik.
- * Cada 15 minutos corre en la función de fondo de Netlify (hasta ~13 minutos por vuelta), y también con el botón "Sincronizar ahora".
+ * Corre cada minuto en la tarea programada de Netlify (~22 s por vuelta) y, si el plan lo permite, en la función de fondo (hasta ~13 min).
  * Trabaja por tiempo: si un archivo es muy grande, sigue donde se quedó en la siguiente vuelta.
  */
 
 const BATCH = 500;
-/** Las fichas que se anonimizan van de 16 en 16, todas a la vez (cada tanda tarda unos segundos con la IA). */
-const ANON_BATCH = 16;
+/** Las fichas que se anonimizan van de 8 en 8, todas a la vez (cada tanda tarda unos segundos con la IA). */
+const ANON_BATCH = 8;
 /**
  * Versión del lector. Al subirla, todo lo de Drive se vuelve a leer en las siguientes vueltas.
  * 1: las transcripciones con consultantes o alumnos se guardan sin sus datos personales.
@@ -56,15 +56,15 @@ function failedRecently(d: Doc | undefined) {
  * Si la columna drive_lock_until todavía no existe (falta la migración 0015), sigue sin candado.
  */
 async function takeLock(admin: Admin, ms: number) {
-  const { data, error } = await admin
-    .from("clone_settings")
-    .update({ drive_lock_until: new Date(Date.now() + ms).toISOString() })
-    .eq("id", 1)
-    .or(`drive_lock_until.is.null,drive_lock_until.lt.${new Date().toISOString()}`)
-    .select("id");
-  if (error) return { ok: true, release: async () => {} };
+  const until = new Date(Date.now() + ms).toISOString();
+  // Dos pasos atómicos (sin "or", que PostgREST no acepta bien en un update): candado libre, o vencido.
+  let res = await admin.from("clone_settings").update({ drive_lock_until: until }).eq("id", 1).is("drive_lock_until", null).select("id");
+  if (!res.error && !res.data?.length) {
+    res = await admin.from("clone_settings").update({ drive_lock_until: until }).eq("id", 1).lt("drive_lock_until", new Date().toISOString()).select("id");
+  }
+  if (res.error) return { ok: true, release: async () => {} };
   return {
-    ok: Boolean(data?.length),
+    ok: Boolean(res.data?.length),
     release: async () => {
       await admin.from("clone_settings").update({ drive_lock_until: null }).eq("id", 1);
     },
@@ -73,7 +73,8 @@ async function takeLock(admin: Admin, ms: number) {
 
 export async function syncDrive({ budgetMs = 20_000 } = {}) {
   const admin = createAdminClient();
-  const lock = await takeLock(admin, budgetMs + 90_000);
+  // Si una vuelta se corta a la fuerza, el candado vence solo a los pocos segundos.
+  const lock = await takeLock(admin, budgetMs + 15_000);
   if (!lock.ok) return { ok: true, report: "Ya hay una sincronización en marcha; en unos minutos se ve el resultado.", left: -1, imported: 0 };
   try {
     return await runSync(admin, budgetMs);
@@ -214,6 +215,9 @@ async function runSync(admin: Admin, budgetMs: number) {
  */
 async function importFile(file: DriveFile, tier: number, old: Doc | undefined, resume: Doc | undefined, timeLeft: () => number) {
   const admin = createAdminClient();
+  // Se marca el intento antes de lo pesado: si Netlify corta la vuelta a la fuerza (archivo enorme),
+  // el archivo cuenta como fallido y pasa al final de la fila en vez de tapar a los demás.
+  if (resume) await admin.from("clone_documents").update({ updated_at: new Date().toISOString() }).eq("id", resume.id);
   const raw = await downloadText(file);
   const isPdf = file.mimeType === "application/pdf" || /\.pdf$/i.test(file.name);
   // Transcripciones con consultantes o alumnos: se quitan sus nombres y datos antes de guardar.
@@ -258,7 +262,11 @@ async function importFile(file: DriveFile, tier: number, old: Doc | undefined, r
   }
 
   for (let i = doc.sync_progress; i < chunks.length; i += batch) {
-    if (timeLeft() < (prep.needsAnonymization ? 12_000 : 3_000)) return false;
+    if (timeLeft() < (prep.needsAnonymization ? 16_000 : 3_000)) {
+      // Se acabó el tiempo sin error: no cuenta como fallo.
+      if (doc.created_at) await admin.from("clone_documents").update({ updated_at: doc.created_at }).eq("id", doc.id);
+      return false;
+    }
     let part = chunks.slice(i, i + batch);
     if (prep.needsAnonymization) part = await anonymizeChunks(part, prep.names);
     const rows = part.map((c, j) => ({ document_id: doc.id, position: i + j, heading: c.heading.slice(0, 200), content: c.content.slice(0, 4000) }));
@@ -266,7 +274,11 @@ async function importFile(file: DriveFile, tier: number, old: Doc | undefined, r
     await admin.from("clone_chunks").delete().eq("document_id", doc.id).gte("position", i);
     const { error } = await admin.from("clone_chunks").insert(rows);
     if (error) throw new Error(error.message);
-    await admin.from("clone_documents").update({ sync_progress: i + rows.length }).eq("id", doc.id);
+    // updated_at vuelve a created_at: el intento salió bien (ver failedRecently).
+    await admin
+      .from("clone_documents")
+      .update({ sync_progress: i + rows.length, ...(doc.created_at ? { updated_at: doc.created_at } : {}) })
+      .eq("id", doc.id);
   }
 
   // Listo: se quita la versión anterior y se activa la nueva.

@@ -25,7 +25,8 @@ Devuelve el mismo fragmento, con el mismo formato ("Erik: …", "Consultante: �
 - Responde solo con el fragmento, sin comentarios.`;
 
 let client: Anthropic | null = null;
-const anthropic = () => (client ??= new Anthropic());
+// Cada fragmento tarda unos segundos; si uno se cuelga, se corta a los 15 s para no pasar el límite de la tarea programada.
+const anthropic = () => (client ??= new Anthropic({ timeout: 15_000, maxRetries: 1 }));
 
 async function anonymizeOne(text: string) {
   const res = await anthropic().messages.create({
