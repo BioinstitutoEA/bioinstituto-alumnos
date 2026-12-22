@@ -11,6 +11,10 @@ import { syncDrive } from "../../src/lib/clone/drive-sync";
 export default async function clonDrive() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return; // Drive todavía no está configurado
+  // En pausa: correr cada minuto saturó la base de datos (plan Nano) y nadie podía iniciar sesión.
+  // Para volver a activarla, en Netlify crea la variable CLON_DRIVE_AUTO = on (y vuelve a publicar).
+  // Mientras tanto, "Sincronizar ahora" en Admin → Clon sigue funcionando a mano.
+  if (process.env.CLON_DRIVE_AUTO !== "on") return;
   const base = process.env.URL;
   if (base && new Date().getUTCMinutes() % 15 === 0) {
     const token = createHash("sha256").update(`${key}:recordatorios`).digest("hex");
