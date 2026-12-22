@@ -1,6 +1,6 @@
 // Función de fondo de Netlify (el "-background" del nombre le da hasta 15 minutos):
 // lee de una vez todo lo nuevo o modificado de las carpetas de Drive de Erik.
-// La lanzan la tarea programada clon-drive (cada 15 min) y el botón "Sincronizar ahora".
+// La lanzan la tarea programada clon-drive (cada día a las 00:00, centro de México) y el botón "Sincronizar ahora".
 // Docs: https://docs.netlify.com/build/functions/background-functions/
 import { createHash, timingSafeEqual } from "node:crypto";
 import { syncDrive } from "../../src/lib/clone/drive-sync";

@@ -111,7 +111,7 @@ export async function saveDriveFolders(_: unknown, fd: FormData): Promise<{ ok?:
 /**
  * "Sincronizar ahora": intenta lanzar la vuelta larga de fondo. No sincroniza aquí mismo,
  * porque en Netlify esta acción se corta a los ~10 s y la página fallaría.
- * Aunque no se pueda lanzar, la tarea programada sigue trabajando cada minuto.
+ * Aunque no se pueda lanzar, la tarea programada sincroniza sola una vez al día (00:00, centro de México).
  */
 export async function syncDriveNow(): Promise<{ ok?: string; error?: string }> {
   await assertAdmin();
@@ -132,6 +132,6 @@ export async function syncDriveNow(): Promise<{ ok?: string; error?: string }> {
   return {
     ok: started
       ? "Sincronización larga en marcha (hasta 15 minutos). Recarga esta página en unos minutos para ver cómo va."
-      : "La sincronización corre sola cada minuto. Recarga esta página en unos minutos para ver cómo bajan los pendientes.",
+      : "No se pudo lanzar la sincronización larga ahora. La automática corre sola cada día a las 00:00 (centro de México).",
   };
 }

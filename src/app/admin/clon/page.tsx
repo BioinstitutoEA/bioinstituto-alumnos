@@ -221,7 +221,7 @@ export default async function AdminClonePage() {
         <div>
           <h2 className="h2">Actualización automática desde Google Drive</h2>
           <p className="text-sm text-black/60">
-            El clon crece solo: cada minuto revisa estas carpetas (y sus subcarpetas). Lo que agregues entra a la biblioteca, lo que cambies se vuelve
+            El clon crece solo: cada día a las 00:00 (centro de México) revisa estas carpetas (y sus subcarpetas). Lo que agregues entra a la biblioteca, lo que cambies se vuelve
             a leer y lo que borres sale. Lee PDF con texto, Google Docs, .txt, .md, .srt y .vtt. Las sesiones personales o familiares se omiten solas.
           </p>
         </div>

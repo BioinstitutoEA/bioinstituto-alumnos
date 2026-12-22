@@ -7,7 +7,7 @@ import { baseName, INTERNAL_NAME } from "./tiers";
 
 /**
  * Sincroniza la biblioteca del clon con las carpetas de Drive de Erik.
- * Corre cada minuto en la tarea programada de Netlify (~22 s por vuelta) y, si el plan lo permite, en la función de fondo (hasta ~13 min).
+ * Corre una vez al día (00:00 centro de México) en la tarea programada de Netlify: en la función de fondo si el plan lo permite (hasta ~13 min), o ~22 s ahí mismo.
  * Trabaja por tiempo: si un archivo es muy grande, sigue donde se quedó en la siguiente vuelta.
  */
 
