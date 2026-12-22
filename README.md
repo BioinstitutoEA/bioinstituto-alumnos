@@ -96,7 +96,7 @@ Un chat donde las personas le preguntan al “clon” de Erik sobre síntomas y 
 - Al terminarse la consulta gratis, aparece el botón **“Obtener la membresía”** que lleva a la membresía que elijas.
 - **Admin → Clon de Erik:** abrir/cerrar al público, pegar el **documento maestro** de Erik (identidad, método PEA, voz y jerarquía de fuentes), subir su **biblioteca**, ver todas las consultas y el **costo aproximado** del mes.
 - **Biblioteca con buscador:** libros, diccionarios y transcripciones (PDF con texto, .txt, .md, .srt, .vtt; muchos archivos a la vez) se parten en fichas y el clon busca solo las que necesita en cada pregunta (búsqueda en español de la base de datos, sin otro servicio ni llave). Cada archivo se marca como *Obra de Erik*, *Clases y videos de Erik*, *Nueva Medicina Germánica* u *Otros autores (solo apoyo)*; los resultados siempre traen primero lo de Erik. Las **sesiones personales y familiares y las clases con alumnos sí entran**, pero antes de guardarse se les quitan los nombres y datos personales de los consultantes (Claude Haiku 5.5, ~1 centavo de dólar por sesión): el clon aprende cómo Erik lleva una consulta, no la historia de la persona.
-- **Se actualiza solo desde Google Drive:** cada 15 minutos revisa las carpetas que elijas (con subcarpetas): lo nuevo entra, lo modificado se vuelve a leer y lo borrado sale. Lee PDF con texto, Google Docs, .txt, .md, .srt y .vtt. Se omiten solo los archivos que empiezan con `_`.
+- **Se actualiza solo desde Google Drive:** cada minuto revisa las carpetas que elijas (con subcarpetas): lo nuevo entra, lo modificado se vuelve a leer y lo borrado sale. Lee PDF con texto, Google Docs, .txt, .md, .srt y .vtt. Se omiten solo los archivos que empiezan con `_`.
 - **Textos siempre presentes:** para avisos cortos o preguntas frecuentes que el clon debe tener siempre a la mano.
 - **Seguridad incluida (no se puede quitar):** dice que es una IA y no Erik en persona; no da diagnósticos médicos; nunca sugiere dejar o cambiar un tratamiento; ante señales de urgencia manda al 911; ante crisis o ideas de hacerse daño da la Línea de la Vida (800 911 2000). Antes de la primera consulta, la persona acepta estas condiciones.
 - **Costo:** se paga a Anthropic por uso. Como referencia, cada mensaje cuesta de 5 a 8 centavos de dólar (instrucciones en caché + las fichas encontradas + la respuesta); el tamaño de la biblioteca no cambia el costo. Lo ves en *Admin → Clon de Erik*.
@@ -232,7 +232,7 @@ Sin esto la plataforma funciona igual, pero la información solo se ve en la cue
 
 #### Clon de Erik — Google Drive (para que se actualice solo)
 
-Con esto el clon lee tus carpetas de Drive cada 15 minutos: lo que subas entra solo a la biblioteca, lo que cambies se vuelve a leer y lo que borres sale.
+Con esto el clon lee tus carpetas de Drive cada minuto: lo que subas entra solo a la biblioteca, lo que cambies se vuelve a leer y lo que borres sale.
 
 1. Entra a **console.cloud.google.com** con tu cuenta de Google → crea un proyecto (p. ej. “Clon Erik”).
 2. *APIs y servicios → Biblioteca* → busca **Google Drive API** → **Habilitar**.
@@ -241,7 +241,7 @@ Con esto el clon lee tus carpetas de Drive cada 15 minutos: lo que subas entra s
 5. En Netlify → *Environment variables* → `GOOGLE_SERVICE_ACCOUNT_JSON` → pega **todo** el contenido de ese archivo. **No lo pegues en ningún chat.** Vuelve a publicar el sitio.
 6. En Supabase → *SQL Editor*, corre `supabase/migrations/0010_clon_drive.sql`.
 7. En *Admin → Clon de Erik → Actualización automática desde Google Drive* aparece el correo de la cuenta (termina en `iam.gserviceaccount.com`). En Drive, **comparte** cada carpeta con ese correo como *Lector* y pega el enlace de cada carpeta en su casilla: *Obra de Erik*, *Clases y videos* (p. ej. tu carpeta “Transcripciones”), *Nueva Medicina Germánica* y *Otros autores*.
-8. Pulsa **Sincronizar ahora** o espera 15 minutos. Cada vuelta corre en una función de fondo de Netlify (`clon-drive-background`, hasta ~13 minutos) y el panel muestra cómo va cada minuto. Las sesiones con consultantes tardan más porque se les quitan los datos personales con IA. Si un archivo falla, se reintenta a las 3 horas y no detiene a los demás.
+8. Espera unos minutos. La tarea programada `clon-drive` trabaja ~22 s cada minuto (las páginas de Netlify se cortan a los ~10 s, por eso no se hace desde la página). Si el plan de Netlify permite funciones de fondo, cada 15 minutos y con **Sincronizar ahora** también corre `clon-drive-background` (hasta ~13 minutos). Las sesiones con consultantes tardan más porque se les quitan los datos personales con IA. Si un archivo falla, se reintenta a las 3 horas y no detiene a los demás.
 
 > Las respuestas tardan unos segundos. Si en Netlify alguna respuesta larga se corta, aparece el botón **Reintentar**; si pasa seguido, avísame para ajustar.
 
