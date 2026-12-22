@@ -4,6 +4,8 @@
 
 [functions]
   directory = "netlify/functions"
+  # Lector de PDF de la sincronización del clon (función de fondo clon-drive-background).
+  external_node_modules = ["unpdf"]
 
 [build.environment]
   NODE_VERSION = "22"

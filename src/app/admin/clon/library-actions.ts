@@ -108,12 +108,23 @@ export async function saveDriveFolders(_: unknown, fd: FormData): Promise<{ ok?:
   return { ok: "Carpetas guardadas. En unos minutos empieza a leerlas (o pulsa “Sincronizar ahora”)." };
 }
 
-/** Sincroniza en este momento (una vuelta de ~40 s; lo que falte sigue en la tarea automática). */
+/**
+ * Sincroniza en este momento: lanza la vuelta larga de fondo (hasta ~13 min).
+ * Si la función de fondo no responde, hace una vuelta corta aquí mismo.
+ */
 export async function syncDriveNow(): Promise<{ ok?: string; error?: string }> {
   await assertAdmin();
+  const { cronToken } = await import("@/lib/cron");
+  if (process.env.URL) {
+    const bg = await fetch(`${process.env.URL}/.netlify/functions/clon-drive-background`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cronToken()}` },
+    }).catch(() => null);
+    if (bg?.status === 202) return { ok: "Sincronización en marcha. Tarda hasta 15 minutos; recarga esta página para ver cómo va." };
+  }
   const { syncDrive } = await import("@/lib/clone/drive-sync");
   try {
-    const r = await syncDrive({ budgetMs: 40_000 });
+    const r = await syncDrive({ budgetMs: 20_000 });
     revalidatePath("/admin/clon");
     return r.ok ? { ok: r.report.split("\n")[0] } : { error: r.report };
   } catch (e) {

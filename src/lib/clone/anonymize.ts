@@ -1,4 +1,4 @@
-import "server-only";
+// Sin "server-only": también lo usa la función de fondo de Netlify (netlify/functions/clon-drive-background.mts).
 import Anthropic from "@anthropic-ai/sdk";
 import { scrubNames, type Chunk } from "./chunk";
 
