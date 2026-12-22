@@ -1,5 +1,5 @@
-import "server-only";
-import { createAdminClient } from "@/lib/supabase/admin";
+// Sin "server-only" ni alias "@/": lo usa también la función de fondo de Netlify (netlify/functions/clon-drive-background.mts).
+import { createClient } from "@supabase/supabase-js";
 import { anonymizeChunks, anonymizerConfigured } from "./anonymize";
 import { chunkText, prepareTranscript, scrubNames } from "./chunk";
 import { downloadText, driveConfigured, isReadable, listFolderFiles, type DriveFile } from "./drive";
@@ -7,7 +7,7 @@ import { baseName, INTERNAL_NAME } from "./tiers";
 
 /**
  * Sincroniza la biblioteca del clon con las carpetas de Drive de Erik.
- * Corre cada 15 minutos (función programada de Netlify) y con el botón "Sincronizar ahora".
+ * Cada 15 minutos corre en la función de fondo de Netlify (hasta ~13 minutos por vuelta), y también con el botón "Sincronizar ahora".
  * Trabaja por tiempo: si un archivo es muy grande, sigue donde se quedó en la siguiente vuelta.
  */
 
@@ -19,13 +19,72 @@ const ANON_BATCH = 16;
  * 1: las transcripciones con consultantes o alumnos se guardan sin sus datos personales.
  */
 const SYNC_VERSION = 1;
+/** Un archivo que falló hace menos de esto se deja al final de la fila, para que no detenga a los demás. */
+const RETRY_AFTER_MS = 3 * 60 * 60_000;
 
-type Doc = { id: string; drive_file_id: string; drive_modified_at: string | null; tier: number; title: string; enabled: boolean; sync_pending: boolean; sync_progress: number; sync_version: number };
+type Doc = {
+  id: string;
+  drive_file_id: string;
+  drive_modified_at: string | null;
+  tier: number;
+  title: string;
+  enabled: boolean;
+  sync_pending: boolean;
+  sync_progress: number;
+  sync_version: number;
+  created_at?: string;
+  updated_at?: string;
+};
+const DOC_FIELDS = "id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress, sync_version, created_at, updated_at";
+
+function createAdminClient() {
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+type Admin = ReturnType<typeof createAdminClient>;
+
+/** Un documento a medias cuyo último intento falló (al fallar se mueve su updated_at). */
+function failedRecently(d: Doc | undefined) {
+  if (!d?.created_at || !d.updated_at) return false;
+  const updated = new Date(d.updated_at).getTime();
+  return updated - new Date(d.created_at).getTime() > 5_000 && Date.now() - updated < RETRY_AFTER_MS;
+}
+
+/**
+ * Evita que dos vueltas trabajen a la vez (la automática y "Sincronizar ahora").
+ * Si la columna drive_lock_until todavía no existe (falta la migración 0015), sigue sin candado.
+ */
+async function takeLock(admin: Admin, ms: number) {
+  const { data, error } = await admin
+    .from("clone_settings")
+    .update({ drive_lock_until: new Date(Date.now() + ms).toISOString() })
+    .eq("id", 1)
+    .or(`drive_lock_until.is.null,drive_lock_until.lt.${new Date().toISOString()}`)
+    .select("id");
+  if (error) return { ok: true, release: async () => {} };
+  return {
+    ok: Boolean(data?.length),
+    release: async () => {
+      await admin.from("clone_settings").update({ drive_lock_until: null }).eq("id", 1);
+    },
+  };
+}
 
 export async function syncDrive({ budgetMs = 20_000 } = {}) {
+  const admin = createAdminClient();
+  const lock = await takeLock(admin, budgetMs + 90_000);
+  if (!lock.ok) return { ok: true, report: "Ya hay una sincronización en marcha; en unos minutos se ve el resultado.", left: -1, imported: 0 };
+  try {
+    return await runSync(admin, budgetMs);
+  } finally {
+    await lock.release();
+  }
+}
+
+async function runSync(admin: Admin, budgetMs: number) {
   const started = Date.now();
   const timeLeft = () => budgetMs - (Date.now() - started);
-  const admin = createAdminClient();
   const report: string[] = [];
 
   const { data: settings } = await admin.from("clone_settings").select("drive_folders").eq("id", 1).single<{ drive_folders: Record<string, string> }>();
@@ -33,32 +92,44 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
     .map(([tier, id]) => ({ tier: Number(tier), id }))
     .filter((f) => f.id && f.tier >= 1 && f.tier <= 4)
     .sort((a, b) => a.tier - b.tier);
-  if (!driveConfigured() || !folders.length) return { ok: false, report: "Drive no está configurado." };
+  if (!driveConfigured() || !folders.length) return { ok: false, report: "Drive no está configurado.", left: 0, imported: 0 };
 
   // 1. Qué hay en Drive (si un archivo está en dos carpetas, gana el nivel más alto).
   const wanted = new Map<string, { file: DriveFile; tier: number }>();
   let listedAll = true;
-  for (const folder of folders) {
-    try {
-      for (const file of await listFolderFiles(folder.id)) {
-        if (!isReadable(file)) continue;
-        if (INTERNAL_NAME.test(file.name)) continue;
-        if (!wanted.has(file.id)) wanted.set(file.id, { file, tier: folder.tier });
-      }
-    } catch (e) {
+  const listed = await Promise.all(folders.map((folder) => listFolderFiles(folder.id).then((files) => ({ folder, files }), (e: Error) => ({ folder, error: e }))));
+  for (const r of listed) {
+    if ("error" in r) {
       listedAll = false;
-      report.push(`✗ Carpeta del nivel ${folder.tier}: ${(e as Error).message}`);
+      report.push(`✗ Carpeta del nivel ${r.folder.tier}: ${r.error.message}`);
+      continue;
+    }
+    for (const file of r.files) {
+      if (!isReadable(file)) continue;
+      if (INTERNAL_NAME.test(file.name)) continue;
+      if (!wanted.has(file.id)) wanted.set(file.id, { file, tier: r.folder.tier });
     }
   }
 
   // 2. Qué hay ya en la biblioteca.
-  const { data: rows } = await admin
-    .from("clone_documents")
-    .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress, sync_version")
-    .not("drive_file_id", "is", null);
-  const docs = (rows ?? []) as Doc[];
+  const { data: rows } = await admin.from("clone_documents").select(DOC_FIELDS).not("drive_file_id", "is", null);
+  let docs = (rows ?? []) as Doc[];
   const current = new Map(docs.filter((d) => !d.sync_pending).map((d) => [d.drive_file_id, d]));
-  const pending = new Map(docs.filter((d) => d.sync_pending).map((d) => [d.drive_file_id, d]));
+  // Si quedaron dos lecturas a medias del mismo archivo, se queda la más avanzada.
+  const pending = new Map<string, Doc>();
+  const extra: string[] = [];
+  for (const d of docs.filter((d) => d.sync_pending)) {
+    const other = pending.get(d.drive_file_id);
+    if (!other) pending.set(d.drive_file_id, d);
+    else if (d.sync_progress > other.sync_progress) {
+      extra.push(other.id);
+      pending.set(d.drive_file_id, d);
+    } else extra.push(d.id);
+  }
+  if (extra.length) {
+    await admin.from("clone_documents").delete().in("id", extra);
+    docs = docs.filter((d) => !extra.includes(d.id));
+  }
 
   // 3. Lo que ya no está en Drive sale de la biblioteca (solo si se pudieron leer todas las carpetas).
   if (listedAll) {
@@ -75,7 +146,9 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
     if (d && d.tier !== tier) await admin.from("clone_documents").update({ tier }).eq("id", d.id);
   }
 
-  // 5. Archivos nuevos o modificados: primero los que ya iban a la mitad, luego los más chicos.
+  // 5. Archivos nuevos o modificados: primero los que ya iban a la mitad, luego los más chicos,
+  //    y al final los que fallaron hace poco (así un archivo con problemas no detiene a los demás).
+  const rank = (id: string) => (failedRecently(pending.get(id)) ? 2 : pending.has(id) ? 0 : 1);
   const todo = [...wanted.values()]
     .filter(({ file }) => {
       const d = current.get(file.id);
@@ -86,12 +159,32 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
         (d.sync_version ?? 0) < SYNC_VERSION
       );
     })
-    .sort((a, b) => Number(pending.has(b.file.id)) - Number(pending.has(a.file.id)) || Number(a.file.size ?? 0) - Number(b.file.size ?? 0));
+    .sort((a, b) => rank(a.file.id) - rank(b.file.id) || Number(a.file.size ?? 0) - Number(b.file.size ?? 0));
 
   let imported = 0;
+  let failed = 0;
   let left = todo.length;
+  const summary = () =>
+    [
+      `${wanted.size} archivo(s) en tus carpetas de Drive`,
+      imported ? `${imported} actualizado(s) ahora` : "",
+      failed ? `${failed} con error (se reintentan en 3 horas)` : "",
+      left > 0 ? `${left} pendiente(s) para la próxima vuelta` : "todo al día",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  // Primero los errores, para que se vean.
+  const details = () => [...report.filter((l) => l.startsWith("✗")), ...report.filter((l) => !l.startsWith("✗")).reverse()].slice(0, 40);
+  const save = (text: string) => admin.from("clone_settings").update({ drive_synced_at: new Date().toISOString(), drive_report: text }).eq("id", 1);
+
+  let lastSave = Date.now();
   for (const { file, tier } of todo) {
     if (timeLeft() < 6_000) break;
+    // En las vueltas largas, el panel muestra cada minuto cómo va.
+    if (Date.now() - lastSave > 60_000) {
+      lastSave = Date.now();
+      await save([`Sincronizando… ${summary()}`, ...details()].join("\n"));
+    }
     try {
       const done = await importFile(file, tier, current.get(file.id), pending.get(file.id), timeLeft);
       if (done) {
@@ -103,21 +196,16 @@ export async function syncDrive({ budgetMs = 20_000 } = {}) {
         break;
       }
     } catch (e) {
-      left--;
-      report.push(`✗ ${file.name}: ${(e as Error).message}`);
+      failed++;
+      report.push(`✗ ${baseName(file.name)}: ${(e as Error).message}`);
+      // Se marca el intento fallido para que el archivo pase al final de la fila en las próximas vueltas.
+      await admin.from("clone_documents").update({ updated_at: new Date().toISOString() }).eq("drive_file_id", file.id).eq("sync_pending", true);
     }
   }
 
-  const summary = [
-    `${wanted.size} archivo(s) en tus carpetas de Drive`,
-    imported ? `${imported} actualizado(s) ahora` : "",
-    left > 0 ? `${left} pendiente(s) para la próxima vuelta` : "todo al día",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const full = [summary, ...report.slice(0, 30)].join("\n");
-  await admin.from("clone_settings").update({ drive_synced_at: new Date().toISOString(), drive_report: full }).eq("id", 1);
-  return { ok: true, report: full };
+  const full = [summary(), ...details()].join("\n");
+  await save(full);
+  return { ok: true, report: full, left, imported };
 }
 
 /**
@@ -163,7 +251,7 @@ async function importFile(file: DriveFile, tier: number, old: Doc | undefined, r
         sync_progress: 0,
         sync_version: SYNC_VERSION,
       })
-      .select("id, drive_file_id, drive_modified_at, tier, title, enabled, sync_pending, sync_progress, sync_version")
+      .select(DOC_FIELDS)
       .single<Doc>();
     if (error) throw new Error(error.message);
     doc = data;

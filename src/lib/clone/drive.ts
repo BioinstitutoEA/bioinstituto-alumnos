@@ -1,4 +1,4 @@
-import "server-only";
+// Sin "server-only": también lo usa la función de fondo de Netlify (netlify/functions/clon-drive-background.mts).
 import { createSign } from "node:crypto";
 
 /**
@@ -84,31 +84,38 @@ export function folderIdFrom(input: string) {
   return /^[A-Za-z0-9_-]{10,}$/.test(s) ? s : "";
 }
 
-/** Todos los archivos de una carpeta, incluidas sus subcarpetas. */
+/** Todos los archivos de una carpeta, incluidas sus subcarpetas (las subcarpetas se leen de 8 en 8 a la vez). */
 export async function listFolderFiles(folderId: string) {
   const files: DriveFile[] = [];
-  const queue = [folderId];
   const seen = new Set<string>();
-  while (queue.length) {
-    const parent = queue.shift()!;
-    if (seen.has(parent)) continue;
-    seen.add(parent);
-    let pageToken = "";
-    do {
-      const res = await driveFetch("/files", {
-        q: `'${parent}' in parents and trashed = false`,
-        fields: "nextPageToken, files(id, name, mimeType, modifiedTime, size)",
-        pageSize: "1000",
-        includeItemsFromAllDrives: "true",
-        ...(pageToken ? { pageToken } : {}),
-      });
-      const data = (await res.json()) as { files: DriveFile[]; nextPageToken?: string };
-      for (const f of data.files) {
-        if (f.mimeType === FOLDER) queue.push(f.id);
-        else files.push(f);
-      }
-      pageToken = data.nextPageToken ?? "";
-    } while (pageToken);
+  let level = [folderId];
+  while (level.length) {
+    const next: string[] = [];
+    const parents = level.filter((p) => !seen.has(p));
+    parents.forEach((p) => seen.add(p));
+    for (let i = 0; i < parents.length; i += 8) {
+      await Promise.all(
+        parents.slice(i, i + 8).map(async (parent) => {
+          let pageToken = "";
+          do {
+            const res = await driveFetch("/files", {
+              q: `'${parent}' in parents and trashed = false`,
+              fields: "nextPageToken, files(id, name, mimeType, modifiedTime, size)",
+              pageSize: "1000",
+              includeItemsFromAllDrives: "true",
+              ...(pageToken ? { pageToken } : {}),
+            });
+            const data = (await res.json()) as { files: DriveFile[]; nextPageToken?: string };
+            for (const f of data.files) {
+              if (f.mimeType === FOLDER) next.push(f.id);
+              else files.push(f);
+            }
+            pageToken = data.nextPageToken ?? "";
+          } while (pageToken);
+        }),
+      );
+    }
+    level = next;
   }
   return files;
 }
