@@ -8,7 +8,7 @@ import type { SyncSummary } from "@/lib/wix/sync";
 import { reprocessHotmart, reprocessWix, runWixSync } from "../actions";
 import { ActionForm } from "@/components/ActionForm";
 import { convertUp, fixedConfig, rateFor, readFx } from "@/lib/payments/fx";
-import { recheckCheckout, saveFx } from "./actions";
+import { recheckCheckout, recoverStripePayments, saveFx } from "./actions";
 
 export const metadata = { title: "Pagos" };
 
@@ -95,6 +95,20 @@ export default async function PaymentsPage() {
       <FxPanel />
 
       <WixPanel last={(state?.value ?? null) as SyncSummary | null} />
+
+      {process.env.STRIPE_SECRET_KEY && (
+        <section className="card space-y-2">
+          <h2 className="h2">Recuperar cobros de Stripe</h2>
+          <p className="text-sm text-black/60">
+            Si Stripe te avisó que el webhook falló o lo desactivó, algunos pagos (compras o mensualidades) pueden no haberse registrado.
+            Este botón le pregunta a Stripe por los cobros de los últimos 30 días y registra los que falten: el alumno recupera su acceso.
+            Es seguro presionarlo varias veces; un pago nunca se aplica dos veces.
+          </p>
+          <ActionForm action={recoverStripePayments}>
+            <button className="btn-primary">Recuperar cobros de los últimos 30 días</button>
+          </ActionForm>
+        </section>
+      )}
 
       {(events ?? []).length > 0 && (
         <section className="card border-red-200">
