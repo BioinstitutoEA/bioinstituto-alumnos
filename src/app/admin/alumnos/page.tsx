@@ -50,7 +50,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
           <span className="h2">+ Agregar alumno</span>
           <span className="text-xs text-black/50">Correo para crear su contraseña, o su correo como contraseña</span>
         </summary>
-        <ActionForm action={createStudent} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ActionForm action={createStudent} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NewStudentAccess>
             <div>
               <label className="label">Nombre completo *</label>

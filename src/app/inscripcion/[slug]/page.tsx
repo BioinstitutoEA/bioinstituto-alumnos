@@ -109,7 +109,7 @@ export default async function EnrollPage({
       : null;
 
   return (
-    <div className="grid gap-8 pb-24 lg:grid-cols-[1fr_400px] lg:pb-0">
+    <div className="grid grid-cols-1 gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_400px] lg:pb-0">
       <section className="min-w-0 space-y-5">
         {course.cover_url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -176,7 +176,7 @@ export default async function EnrollPage({
         )}
       </section>
 
-      <aside id="pagar" className="card h-fit scroll-mt-4 space-y-4 lg:sticky lg:top-4">
+      <aside id="pagar" className="card h-fit min-w-0 scroll-mt-4 space-y-4 lg:sticky lg:top-4">
         <h2 className="h2">{inPerson ? "Reserva tu lugar" : membership ? "Hazte miembro" : "Inscríbete"}</h2>
         {cancelado && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">El pago no se completó. Puedes intentarlo de nuevo.</p>}
         {left === 0 ? (

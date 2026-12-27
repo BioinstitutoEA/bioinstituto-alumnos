@@ -29,7 +29,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const payments = (pays ?? []) as (Payment & { course: { title: string } | null })[];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <section className="card space-y-4">
         <h1 className="h2">Mis datos</h1>
         <ActionForm action={updateMyProfile} className="space-y-3">
