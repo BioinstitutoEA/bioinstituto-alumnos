@@ -195,6 +195,17 @@ export default async function EnrollPage({
               inPerson={inPerson}
               membership={membership}
               initialCode={cupon?.slice(0, 30)}
+              submitLabel="Continuar al pago"
+              terms={
+                <label className="flex items-start gap-2 text-xs text-black/70">
+                  <input type="checkbox" name="accept" required className="mt-0.5" />
+                  <span>
+                    Acepto los <a href="/legal/terminos" target="_blank" className="link">términos y condiciones</a>, el{" "}
+                    <a href="/legal/privacidad" target="_blank" className="link">aviso de privacidad</a> y la{" "}
+                    <a href="/legal/reembolsos" target="_blank" className="link">política de reembolsos</a>.
+                  </span>
+                </label>
+              }
             >
               <div>
                 <label className="label" htmlFor="full_name">Nombre completo</label>
@@ -209,15 +220,6 @@ export default async function EnrollPage({
                 <PhoneInput id="phone" defaultValue={profile?.phone} defaultCountry={country} />
               </div>
             </CheckoutOptions>
-            <label className="flex items-start gap-2 text-xs text-black/70">
-              <input type="checkbox" name="accept" required className="mt-0.5" />
-              <span>
-                Acepto los <a href="/legal/terminos" target="_blank" className="link">términos y condiciones</a>, el{" "}
-                <a href="/legal/privacidad" target="_blank" className="link">aviso de privacidad</a> y la{" "}
-                <a href="/legal/reembolsos" target="_blank" className="link">política de reembolsos</a>.
-              </span>
-            </label>
-            <button className="btn-primary w-full py-3 text-base">Continuar al pago</button>
           </ActionForm>
         )}
       </aside>

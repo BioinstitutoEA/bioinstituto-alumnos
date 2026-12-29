@@ -19,6 +19,10 @@ type Props = {
   initialCode?: string;
   /** Datos del alumno (nombre, correo, WhatsApp): van entre el cupón y la forma de pago. */
   children?: ReactNode;
+  /** Casilla de términos: va antes del botón. */
+  terms?: ReactNode;
+  /** Texto del botón cuando sí hay que pagar (p. ej. "Continuar al pago"). */
+  submitLabel: string;
 };
 
 type Applied = Extract<CouponPreview, { code: string }>;
@@ -35,7 +39,7 @@ const CURRENCY_INFO: Record<string, { label: string; hint: string }> = {
 
 /** Moneda (si hay varias), formas de inscripción (mensual / completo), cupón y forma de pago. */
 export function CheckoutOptions(props: Props) {
-  const { courseId, currencies, installmentsTotal, inPerson, membership, initialCode, providers, children } = props;
+  const { courseId, currencies, installmentsTotal, inPerson, membership, initialCode, providers, children, terms, submitLabel } = props;
   const [currency, setCurrency] = useState(
     currencies.some((c) => c.currency === props.defaultCurrency) ? props.defaultCurrency : currencies[0].currency,
   );
@@ -95,6 +99,10 @@ export function CheckoutOptions(props: Props) {
     );
   };
 
+  // Cupón que deja el total en $0 (p. ej. personas que ya pagaron por aparte): registro sin pago.
+  const chosenPrice = kindNow === "monthly" ? priceMonthly : priceFull;
+  const free = Boolean(applied && appliesTo(kindNow) && chosenPrice && discounted(chosenPrice, applied.percent) <= 0);
+
   const kindWarning =
     applied && !appliesTo(kindNow)
       ? applied.appliesTo === "full"
@@ -105,7 +113,7 @@ export function CheckoutOptions(props: Props) {
   return (
     <>
       <input type="hidden" name="pay_currency" value={currency} />
-      {currencies.length > 1 && (
+      {currencies.length > 1 && !free && (
         <fieldset className="space-y-2">
           <legend className="label">¿En qué moneda quieres pagar?</legend>
           <div className={`grid gap-2 ${currencies.length > 3 ? "grid-cols-1 sm:grid-cols-2" : currencies.length > 2 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
@@ -129,6 +137,8 @@ export function CheckoutOptions(props: Props) {
           ) : null}
         </fieldset>
       )}
+      {free && <input type="hidden" name="kind" value={kindNow} />}
+      {!free && (
       <fieldset className="space-y-2">
         <legend className="label">Forma de inscripción</legend>
         {priceMonthly && (
@@ -160,6 +170,7 @@ export function CheckoutOptions(props: Props) {
           </label>
         )}
       </fieldset>
+      )}
 
       <div>
         {!open ? (
@@ -206,8 +217,15 @@ export function CheckoutOptions(props: Props) {
         )}
       </div>
 
+      {free && (
+        <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+          Tu registro no tiene costo. Escribe tus datos y toca <b>Registrarme</b>: no se te pedirá ningún pago.
+        </p>
+      )}
+
       {children}
 
+      {!free && (
       <fieldset className="space-y-2">
         <legend className="label">Pagar con</legend>
         {shownProviders.map((p) => (
@@ -222,6 +240,10 @@ export function CheckoutOptions(props: Props) {
           </p>
         )}
       </fieldset>
+      )}
+
+      {terms}
+      <button className="btn-primary w-full py-3 text-base">{free ? "Registrarme" : submitLabel}</button>
     </>
   );
 }
