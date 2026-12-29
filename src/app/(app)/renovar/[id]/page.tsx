@@ -3,7 +3,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { renewHref, renewState } from "@/lib/access";
 import { requireUser } from "@/lib/auth";
 import { fmtDate, money, TIMEZONE } from "@/lib/format";
-import { enabledProviders, PROVIDER_LABEL, type PayProvider } from "@/lib/payments/config";
+import { enabledProviders, PROVIDER_LABEL, providerTakesCurrency, type PayProvider } from "@/lib/payments/config";
 import { renewalQuote } from "@/lib/payments/renewal";
 import type { Course, Enrollment } from "@/lib/types";
 import { startRenewal } from "../actions";
@@ -59,7 +59,7 @@ export default async function RenewPage({ params, searchParams }: { params: Prom
     );
   }
 
-  let providers = enabledProviders();
+  let providers = enabledProviders().filter((p) => providerTakesCurrency(p, quote.currency));
   if (providers.includes("mercadopago")) {
     const { mpSupportsCurrency } = await import("@/lib/payments/mercadopago");
     if (!(await mpSupportsCurrency(quote.currency))) providers = providers.filter((p) => p !== "mercadopago");

@@ -7,9 +7,9 @@ import type { Course } from "@/lib/types";
  * El precio se calcula con el tipo de cambio guardado en site_settings.fx (SQL 0008):
  *  - automático: tipo de cambio del día (se consulta cada 12 h) + ajuste opcional en %;
  *  - fijo: lo pone el admin (cuántos pesos / euros vale 1 dólar).
- * Claves de pesos (mode, fixed_rate) se conservan por compatibilidad; las de euros son eur_*.
+ * Claves de pesos (mode, fixed_rate) se conservan por compatibilidad; las demás son eur_*, cop_*, pen_*.
  */
-export const ALT_CURRENCIES = ["MXN", "EUR"] as const;
+export const ALT_CURRENCIES = ["MXN", "EUR", "COP", "PEN"] as const;
 export type AltCurrency = (typeof ALT_CURRENCIES)[number];
 
 export type FxSettings = {
@@ -17,6 +17,10 @@ export type FxSettings = {
   fixed_rate?: number | null;
   eur_mode?: "auto" | "fixed";
   eur_fixed_rate?: number | null;
+  cop_mode?: "auto" | "fixed";
+  cop_fixed_rate?: number | null;
+  pen_mode?: "auto" | "fixed";
+  pen_fixed_rate?: number | null;
   margin_percent?: number | null;
   /** Caché del tipo de cambio automático. Clave "USD>EUR"; las claves viejas "USD" = USD→MXN. */
   rates?: Record<string, { rate: number; at: string }>;
@@ -25,7 +29,7 @@ export type FxSettings = {
 export type FxRate = { rate: number; source: "auto" | "fixed"; at: string | null; margin: number };
 
 /** Rangos razonables de 1 USD en cada moneda (para descartar datos erróneos). */
-const USD_RANGE: Record<string, [number, number]> = { MXN: [8, 60], EUR: [0.4, 2] };
+export const USD_RANGE: Record<string, [number, number]> = { MXN: [8, 60], EUR: [0.4, 2], COP: [1500, 10000], PEN: [2, 8] };
 
 const REFRESH_MS = 12 * 60 * 60 * 1000;
 // Respaldo en memoria por si falta el SQL 0008 (no se puede guardar en la base).
@@ -34,6 +38,8 @@ const memory = new Map<string, { rate: number; at: string }>();
 export function fixedConfig(fx: FxSettings, target: string) {
   if (target === "MXN") return { mode: fx.mode === "fixed" ? "fixed" : "auto", fixed: Number(fx.fixed_rate) || null } as const;
   if (target === "EUR") return { mode: fx.eur_mode === "fixed" ? "fixed" : "auto", fixed: Number(fx.eur_fixed_rate) || null } as const;
+  if (target === "COP") return { mode: fx.cop_mode === "fixed" ? "fixed" : "auto", fixed: Number(fx.cop_fixed_rate) || null } as const;
+  if (target === "PEN") return { mode: fx.pen_mode === "fixed" ? "fixed" : "auto", fixed: Number(fx.pen_fixed_rate) || null } as const;
   return { mode: "auto", fixed: null } as const;
 }
 
@@ -108,8 +114,11 @@ export async function rateFor(baseRaw: string, targetRaw: string): Promise<FxRat
 /** Compatibilidad: tipo de cambio a pesos. */
 export const rateToMxn = (currency: string) => rateFor(currency, "MXN");
 
-/** Convierte y redondea hacia arriba a la unidad entera (peso o euro). */
-export const convertUp = (amount: number, rate: number) => Math.ceil(Math.round(amount * rate * 100) / 100);
+/** Convierte y redondea hacia arriba: a la unidad (peso, euro, sol) o, en pesos colombianos, a la centena. */
+export const convertUp = (amount: number, rate: number, currency?: string) => {
+  const step = currency?.toUpperCase() === "COP" ? 100 : 1;
+  return Math.ceil(Math.round(amount * rate * 100) / 100 / step) * step;
+};
 export const toPesos = convertUp;
 
 type PriceCourse = Pick<Course, "currency" | "price_monthly" | "price_full" | "price_monthly_mxn" | "price_full_mxn">;
@@ -126,7 +135,7 @@ export async function altPrices(course: PriceCourse, targetRaw: string) {
   const manualFull = manual(course.price_full_mxn);
   const needsRate = (!manualMonthly && Number(course.price_monthly) > 0) || (!manualFull && Number(course.price_full) > 0);
   const fx = needsRate ? await rateFor(course.currency, target) : null;
-  const convert = (m: number | null, primary: number | null) => m ?? (fx && Number(primary) > 0 ? convertUp(Number(primary), fx.rate) : null);
+  const convert = (m: number | null, primary: number | null) => m ?? (fx && Number(primary) > 0 ? convertUp(Number(primary), fx.rate, target) : null);
   // Solo las formas de pago que el curso vende en su moneda principal.
   const monthly = Number(course.price_monthly) > 0 ? convert(manualMonthly, course.price_monthly) : null;
   const full = Number(course.price_full) > 0 ? convert(manualFull, course.price_full) : null;
@@ -137,7 +146,7 @@ export async function altPrices(course: PriceCourse, targetRaw: string) {
 /** Compatibilidad: precios en pesos. */
 export const pesoPrices = (course: PriceCourse) => altPrices(course, "MXN");
 
-/** Todas las monedas alternativas disponibles para el curso (pesos, euros). */
+/** Todas las monedas alternativas disponibles para el curso (pesos, euros, pesos colombianos, soles). */
 export async function allAltPrices(course: PriceCourse) {
   const list = await Promise.all(ALT_CURRENCIES.map((c) => altPrices(course, c).catch(() => null)));
   return list.filter((x): x is NonNullable<typeof x> => !!x);

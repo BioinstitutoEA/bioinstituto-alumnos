@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
 import { getSession } from "@/lib/auth";
 import { fmtDate, money } from "@/lib/format";
-import { enabledProviders, PROVIDER_LABEL } from "@/lib/payments/config";
+import { enabledProviders, PROVIDER_LABEL, providerTakesCurrency } from "@/lib/payments/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Course } from "@/lib/types";
 import { cloneOpen } from "@/lib/clone/access";
@@ -79,13 +79,14 @@ export default async function EnrollPage({
     .map((p) => ({
       id: p,
       label: PROVIDER_LABEL[p],
-      currencies: currencyOptions.map((o) => o.currency).filter((c) => p !== "mercadopago" || mpOk[c]),
+      currencies: currencyOptions.map((o) => o.currency).filter((c) => providerTakesCurrency(p, c) && (p !== "mercadopago" || mpOk[c])),
     }))
     .filter((p) => p.currencies.length > 0);
   const providers = providerOptions.map((p) => p.id);
-  // Se propone la moneda del país del visitante: México → pesos; zona euro → euros.
+  // Se propone la moneda del país del visitante: México → pesos; zona euro → euros; Colombia → COP; Perú → soles.
   const country = await visitorCountry();
-  const suggested = country === "MX" ? "MXN" : country && EURO_COUNTRIES.has(country) ? "EUR" : null;
+  const byCountry: Record<string, string> = { MX: "MXN", CO: "COP", PE: "PEN" };
+  const suggested = country ? (byCountry[country] ?? (EURO_COUNTRIES.has(country) ? "EUR" : null)) : null;
   const defaultCurrency = currencyOptions.some((o) => o.currency === suggested) ? suggested! : currencyOptions[0].currency;
   const { data: taken } = await createAdminClient().rpc("seats_taken", { p_course: course.id });
   const left = course.capacity ? Math.max(0, course.capacity - (taken ?? 0)) : null;

@@ -24,6 +24,22 @@ export function enabledProviders(): PayProvider[] {
   return list;
 }
 
+/** Monedas que acepta PayPal (no acepta pesos colombianos ni soles peruanos). */
+const PAYPAL_CURRENCIES = new Set(["USD", "MXN", "EUR", "CAD", "GBP", "BRL", "AUD", "JPY", "CHF"]);
+
+/**
+ * ¿Este medio de pago cobra en esta moneda? Stripe: todas las de la plataforma. PayPal: no COP ni PEN.
+ * Mercado Pago depende de la moneda de su cuenta: además se revisa con mpSupportsCurrency.
+ */
+export function providerTakesCurrency(p: PayProvider, currency: string) {
+  return p !== "paypal" || PAYPAL_CURRENCIES.has(currency.toUpperCase());
+}
+
+/** Monto mínimo que se puede cobrar en línea en cada moneda (~0.50 USD de los procesadores). */
+export function minOnlineAmount(currency: string) {
+  return ({ MXN: 10, COP: 2000, PEN: 2 } as Record<string, number>)[currency.toUpperCase()] ?? 1;
+}
+
 /**
  * Margen técnico para cobros AUTOMÁTICOS: el procesador cobra la renovación
  * unas horas después de que termina el periodo (Stripe ~1 h; PayPal, Mercado Pago, Wix y Hotmart pueden tardar más).

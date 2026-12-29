@@ -60,5 +60,6 @@ export function slugify(text: string): string {
 
 export function money(amount: number | null, currency: string) {
   if (amount == null) return "—";
-  return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(amount);
+  const noCents = currency.toUpperCase() === "COP" && Number.isInteger(amount);
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency, ...(noCents ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(amount);
 }

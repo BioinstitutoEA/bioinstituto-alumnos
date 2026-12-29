@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { renewState } from "@/lib/access";
-import { enabledProviders, subscriptionMarginMs, type PayProvider } from "@/lib/payments/config";
+import { enabledProviders, minOnlineAmount, providerTakesCurrency, subscriptionMarginMs, type PayProvider } from "@/lib/payments/config";
 import type { CheckoutRow } from "@/lib/payments/fulfill";
 import { renewalQuote } from "@/lib/payments/renewal";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,8 +27,8 @@ export async function startRenewal(enrollmentId: string, _: ActionResult, fd: Fo
 
   const quote = await renewalQuote(e, course);
   if (!quote) return { error: "No pudimos calcular tu mensualidad. Escríbenos y te ayudamos." };
-  if (!enabledProviders().includes(provider)) return { error: "Elige una forma de pago." };
-  if (quote.total < (quote.currency === "MXN" ? 10 : 1)) return { error: "El monto es demasiado bajo para cobrarse en línea. Escríbenos." };
+  if (!enabledProviders().includes(provider) || !providerTakesCurrency(provider, quote.currency)) return { error: "Elige una forma de pago." };
+  if (quote.total < minOnlineAmount(quote.currency)) return { error: "El monto es demasiado bajo para cobrarse en línea. Escríbenos." };
 
   const { data: checkout, error } = await admin
     .from("checkouts")

@@ -29,7 +29,8 @@ const CURRENCY_INFO: Record<string, { label: string; hint: string }> = {
   USD: { label: "Dólares (USD)", hint: "Tarjetas de EE. UU. y otros países, o PayPal" },
   MXN: { label: "Pesos mexicanos (MXN)", hint: "Tarjetas de México y Mercado Pago" },
   EUR: { label: "Euros (EUR)", hint: "Tarjetas de Europa o PayPal" },
-  COP: { label: "Pesos colombianos (COP)", hint: "" },
+  COP: { label: "Pesos colombianos (COP)", hint: "Tarjetas de Colombia" },
+  PEN: { label: "Soles peruanos (PEN)", hint: "Tarjetas de Perú" },
 };
 
 /** Moneda (si hay varias), formas de inscripción (mensual / completo), cupón y forma de pago. */
@@ -44,6 +45,7 @@ export function CheckoutOptions(props: Props) {
   const shownProviders = providers.filter((p) => p.currencies.includes(currency));
   const mpOnlyInPesos = currency !== "MXN" && currencies.some((c) => c.currency === "MXN") &&
     providers.some((p) => p.id === "mercadopago" && p.currencies.includes("MXN") && !p.currencies.includes(currency));
+  const noPaypalHere = providers.some((p) => p.id === "paypal" && p.currencies.length > 0 && !p.currencies.includes(currency));
 
   const [kind, setKind] = useState<"monthly" | "full">(priceMonthly ? "monthly" : "full");
   const [provider, setProvider] = useState(shownProviders[0]?.id ?? "");
@@ -106,7 +108,7 @@ export function CheckoutOptions(props: Props) {
       {currencies.length > 1 && (
         <fieldset className="space-y-2">
           <legend className="label">¿En qué moneda quieres pagar?</legend>
-          <div className={`grid gap-2 ${currencies.length > 2 ? "sm:grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`grid gap-2 ${currencies.length > 3 ? "grid-cols-1 sm:grid-cols-2" : currencies.length > 2 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
             {currencies.map((o) => (
               <label
                 key={o.currency}
@@ -120,9 +122,11 @@ export function CheckoutOptions(props: Props) {
               </label>
             ))}
           </div>
-          {currency !== "MXN" && currencies.some((c) => c.currency === "MXN") && (
+          {currencies.length > 2 ? (
+            <p className="text-xs text-black/60">Elige la moneda de tu país: las tarjetas de México, Colombia y Perú suelen rechazar cobros en otra moneda.</p>
+          ) : currency !== "MXN" && currencies.some((c) => c.currency === "MXN") ? (
             <p className="text-xs text-black/60">¿Pagas con tarjeta mexicana o Mercado Pago? Elige pesos: las tarjetas de México suelen rechazar cobros en otra moneda.</p>
-          )}
+          ) : null}
         </fieldset>
       )}
       <fieldset className="space-y-2">
@@ -212,8 +216,10 @@ export function CheckoutOptions(props: Props) {
             {p.label}
           </label>
         ))}
-        {mpOnlyInPesos && (
-          <p className="text-xs text-black/60">Mercado Pago aparece al elegir pagar en pesos.</p>
+        {(mpOnlyInPesos || noPaypalHere) && (
+          <p className="text-xs text-black/60">
+            {[mpOnlyInPesos && "Mercado Pago aparece al elegir pesos mexicanos", noPaypalHere && "PayPal no acepta esta moneda: elígelo pagando en dólares"].filter(Boolean).join(". ")}.
+          </p>
         )}
       </fieldset>
     </>

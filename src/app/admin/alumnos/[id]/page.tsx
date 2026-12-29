@@ -140,7 +140,7 @@ export default async function StudentPage({
                         <div>
                           <label className="label">Moneda</label>
                           <select name="currency" className="input" defaultValue="MXN">
-                            <option>MXN</option><option>USD</option><option>COP</option><option>EUR</option>
+                            <option>MXN</option><option>USD</option><option>COP</option><option>PEN</option><option>EUR</option>
                           </select>
                         </div>
                         <div>

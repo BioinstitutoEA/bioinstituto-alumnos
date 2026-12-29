@@ -15,17 +15,19 @@ export const metadata = { title: "Pagos" };
 const FX_TARGETS = [
   { cur: "MXN", name: "pesos", field: "", example: "18.50", note: "tarjetas de México y Mercado Pago" },
   { cur: "EUR", name: "euros", field: "eur_", example: "0.92", note: "tarjetas de Europa y PayPal" },
+  { cur: "COP", name: "pesos colombianos", field: "cop_", example: "3900", note: "tarjetas de Colombia (PayPal no acepta esta moneda)" },
+  { cur: "PEN", name: "soles peruanos", field: "pen_", example: "3.70", note: "tarjetas de Perú (PayPal no acepta esta moneda)" },
 ] as const;
 
-/** Cobro en pesos y euros de los cursos en dólares: tipo de cambio automático o fijo. */
+/** Cobro en otras monedas (pesos, euros, pesos colombianos, soles) de los cursos en dólares. */
 async function FxPanel() {
   const [{ fx, stored }, ...lives] = await Promise.all([readFx(), ...FX_TARGETS.map((t) => rateFor("USD", t.cur).catch(() => null))]);
   return (
     <section className="card">
-      <h2 className="h2 mb-1">Cobro en pesos y euros (cursos en dólares)</h2>
+      <h2 className="h2 mb-1">Cobro en otras monedas (cursos en dólares)</h2>
       <p className="mb-3 text-sm text-black/60">
-        En los cursos en dólares, la página de pago ofrece también <b>pagar en pesos mexicanos</b> y <b>en euros</b>.
-        El precio se calcula con estos tipos de cambio y se redondea hacia arriba (al peso o al euro). En una mensualidad, el monto queda fijo desde que la persona se inscribe.
+        En los cursos en dólares, la página de pago ofrece también pagar en <b>pesos mexicanos</b>, <b>euros</b>, <b>pesos colombianos</b> y <b>soles peruanos</b>.
+        El precio se calcula con estos tipos de cambio y se redondea hacia arriba (al peso, euro o sol; en pesos colombianos, a la centena). En una mensualidad, el monto queda fijo desde que la persona se inscribe.
       </p>
       {!stored && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Falta correr el SQL 0008 (tipo de cambio) en Supabase. Mientras tanto se usa el tipo de cambio automático.</p>}
       <ActionForm action={saveFx} className="space-y-4">
@@ -38,9 +40,9 @@ async function FxPanel() {
               <p className="text-sm">
                 {live ? (
                   <>
-                    Hoy: <b>1 USD = {live.rate.toFixed(t.cur === "EUR" ? 4 : 2)} {t.cur}</b>
+                    Hoy: <b>1 USD = {live.rate.toFixed(t.cur === "EUR" || t.cur === "PEN" ? 4 : 2)} {t.cur}</b>
                     {live.source === "auto" ? ` (automático${live.margin ? `, con ajuste de ${live.margin} %` : ""}${live.at ? `, actualizado ${fmtDate(live.at, true)}` : ""})` : " (fijo)"}.
-                    {" "}Ejemplo: {money(100, "USD")} → {money(convertUp(100, live.rate), t.cur)}.
+                    {" "}Ejemplo: {money(100, "USD")} → {money(convertUp(100, live.rate, t.cur), t.cur)}.
                   </>
                 ) : (
                   <span className="text-red-700">No se pudo consultar el tipo de cambio. Pon uno fijo para que siempre aparezca la opción en {t.name}.</span>
@@ -67,7 +69,7 @@ async function FxPanel() {
           <div className="max-w-xs">
             <label className="label">Ajuste en automático (%)</label>
             <input name="margin_percent" type="number" step="0.1" min={-20} max={50} defaultValue={fx.margin_percent ?? 0} className="input" />
-            <p className="mt-1 text-xs text-black/50">Opcional, para pesos y euros. P. ej. 3 = cobra 3 % más que el tipo de cambio del día.</p>
+            <p className="mt-1 text-xs text-black/50">Opcional, para todas las monedas en automático. P. ej. 3 = cobra 3 % más que el tipo de cambio del día.</p>
           </div>
           <button className="btn-primary">Guardar</button>
         </div>

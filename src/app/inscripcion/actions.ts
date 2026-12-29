@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { enabledProviders, type PayProvider } from "@/lib/payments/config";
+import { enabledProviders, minOnlineAmount, providerTakesCurrency, type PayProvider } from "@/lib/payments/config";
 import { createMpCheckout } from "@/lib/payments/mercadopago";
 import { createPaypalCheckout } from "@/lib/payments/paypal";
 import { createStripeCheckout } from "@/lib/payments/stripe";
@@ -58,7 +58,8 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   const alt = wantsAlt ? await altPrices(course, chosen).catch(() => null) : null;
   const altAmount = kind === "full" ? alt?.full : alt?.monthly;
   if (wantsAlt && !(Number(altAmount) > 0)) {
-    return { error: `El pago en ${chosen === "EUR" ? "euros" : "pesos"} no está disponible en este momento. Elige dólares o intenta más tarde.` };
+    const name = ({ EUR: "euros", COP: "pesos colombianos", PEN: "soles", MXN: "pesos" } as Record<string, string>)[chosen] ?? chosen;
+    return { error: `El pago en ${name} no está disponible en este momento. Elige dólares o intenta más tarde.` };
   }
   const currency = wantsAlt ? chosen : course.currency;
   const listAmount = wantsAlt ? Number(altAmount) : kind === "full" ? course.price_full : course.price_monthly;
@@ -108,7 +109,8 @@ export async function startCheckout(courseId: string, _: ActionResult, fd: FormD
   }
 
   if (!enabledProviders().includes(provider)) return { error: "Elige una forma de pago." };
-  if (amount < (currency.toUpperCase() === "MXN" ? 10 : 1)) return { error: "El monto con descuento es demasiado bajo para cobrarse en línea. Escríbenos." };
+  if (!providerTakesCurrency(provider, currency)) return { error: "PayPal no acepta esta moneda. Elige pagar con tarjeta, o en dólares con PayPal." };
+  if (amount < minOnlineAmount(currency)) return { error: "El monto con descuento es demasiado bajo para cobrarse en línea. Escríbenos." };
 
   const { data: checkout, error } = await admin
     .from("checkouts")
