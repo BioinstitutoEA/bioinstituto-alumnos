@@ -91,7 +91,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {hasAccess && course.modality !== "in_person" && live?.zoom_url && (
         <section className="card flex flex-col gap-4 border-brand/20 bg-brand-soft sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="h2">Clase en vivo</h2>
+            <h2 className="h2">Conéctate a tu clase en vivo</h2>
             {live.schedule_text && <p className="text-sm text-black/70">{live.schedule_text}</p>}
             {live.next_session_at && new Date(live.next_session_at) > new Date() && (
               <p className="text-sm text-black/70">Próxima sesión: <strong>{fmtDate(live.next_session_at, true)}</strong></p>

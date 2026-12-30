@@ -13,7 +13,7 @@ const btn = (href: string, text: string) =>
 function zoomBox(url: string | null | undefined, meetingId?: string | null, passcode?: string | null) {
   if (!url) return "";
   return `<table cellpadding="0" cellspacing="0" style="width:100%;background:#eef1fa;border-radius:10px;margin:16px 0"><tr><td style="padding:16px">
-<div style="font-weight:bold;margin-bottom:6px">Clase en vivo por Zoom</div>
+<div style="font-weight:bold;margin-bottom:6px">Conéctate a tu clase en vivo (Zoom)</div>
 <div style="margin-bottom:8px"><a href="${esc(url)}" style="color:#1f2d6b;font-weight:bold">Entrar a la reunión</a></div>
 ${meetingId ? `<div style="font-size:13px;color:#555">ID de reunión: <strong>${esc(meetingId)}</strong></div>` : ""}
 ${passcode ? `<div style="font-size:13px;color:#555">Código de acceso: <strong>${esc(passcode)}</strong></div>` : ""}
