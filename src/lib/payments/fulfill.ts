@@ -5,8 +5,11 @@ import type { Enrollment } from "@/lib/types";
 import { addMonths, subscriptionMarginMs, type AnyProvider } from "./config";
 import { cancelSubscription } from "./subscriptions";
 
-/** Busca al alumno por correo; si no existe, crea su cuenta y le envía la invitación. */
-export async function ensureStudent(emailRaw: string, fullName: string, phone: string | null) {
+/**
+ * Busca al alumno por correo; si no existe, crea su cuenta y le envía la invitación.
+ * Con passwordIsEmail, la cuenta nueva queda lista con contraseña = su correo (sin invitación).
+ */
+export async function ensureStudent(emailRaw: string, fullName: string, phone: string | null, opts: { passwordIsEmail?: boolean } = {}) {
   const admin = createAdminClient();
   const email = emailRaw.trim().toLowerCase();
   const { data: existing } = await admin.from("profiles").select("id, full_name, phone").eq("email", email).maybeSingle();
@@ -17,10 +20,17 @@ export async function ensureStudent(emailRaw: string, fullName: string, phone: s
     if (Object.keys(patch).length) await admin.from("profiles").update(patch).eq("id", existing.id);
     return { userId: existing.id as string, isNew: false };
   }
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { full_name: fullName },
-    redirectTo: `${siteUrl()}/auth/confirm?next=/nueva-contrasena`,
-  });
+  const { data, error } = opts.passwordIsEmail
+    ? await admin.auth.admin.createUser({
+        email,
+        password: email,
+        email_confirm: true,
+        user_metadata: { full_name: fullName, password_is_email: true },
+      })
+    : await admin.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName },
+        redirectTo: `${siteUrl()}/auth/confirm?next=/nueva-contrasena`,
+      });
   if (error || !data.user) throw new Error(`No se pudo crear la cuenta de ${email}: ${error?.message ?? "?"}`);
   await admin.from("profiles").update({ full_name: fullName, phone }).eq("id", data.user.id);
   return { userId: data.user.id, isNew: true };
@@ -53,6 +63,8 @@ export type FulfillInput = {
   replaceSubscription?: boolean;
   /** No enviar correo de confirmación (p. ej. al importar historial). */
   silent?: boolean;
+  /** Si la cuenta es nueva: contraseña = su correo y se le envían esos datos (ventas de Hotmart). */
+  passwordIsEmail?: boolean;
 };
 
 /**
@@ -75,7 +87,9 @@ export async function fulfillPayment(original: FulfillInput) {
     .maybeSingle();
   if (dup) return { duplicate: true as const, enrollmentId: dup.enrollment_id as string | null };
 
-  const { userId } = await ensureStudent(input.email, input.fullName ?? "", input.phone ?? null);
+  const { userId, isNew } = await ensureStudent(input.email, input.fullName ?? "", input.phone ?? null, {
+    passwordIsEmail: input.passwordIsEmail,
+  });
 
   const { data: found } = await admin
     .from("enrollments")
@@ -157,6 +171,11 @@ export async function fulfillPayment(original: FulfillInput) {
   }
 
   // Confirmación por correo en la compra inicial o al pagar completo (no en cada renovación mensual).
+  if (!input.silent && isNew && input.passwordIsEmail) {
+    const { sendWelcomeEmailPassword } = await import("@/lib/email/notices");
+    await sendWelcomeEmailPassword({ email: input.email.trim().toLowerCase(), fullName: input.fullName ?? "", courseId: input.courseId })
+      .catch((e) => console.error("sendWelcomeEmailPassword", e));
+  }
   if (!input.silent && (!found || original.kind === "full")) {
     const { sendPurchaseEmail } = await import("@/lib/email/purchase");
     await sendPurchaseEmail(final.id).catch((e) => console.error("sendPurchaseEmail", e));

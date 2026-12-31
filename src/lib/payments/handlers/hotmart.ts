@@ -59,7 +59,7 @@ export async function handleHotmart(body: Json): Promise<"processed" | "ignored"
     .select("id")
     .eq("hotmart_product_id", h.productId)
     .maybeSingle();
-  if (!course) throw new Error(`El producto de Hotmart ${h.productId} no está vinculado a ningún curso. Agrégalo en Admin → Cursos y reprocesa.`);
+  if (!course) throw new Error(`El producto de Hotmart ${h.productId} no está vinculado a ningún curso. Escribe ese número en Admin → Cursos → (el curso) → "Ventas fuera de esta plataforma" y reprocesa.`);
 
   const paidAt = h.approvedAt ?? new Date();
   await fulfillPayment({
@@ -76,6 +76,8 @@ export async function handleHotmart(body: Json): Promise<"processed" | "ignored"
     periodEnd: h.isSubscription ? addMonths(paidAt, 1) : null,
     subscriptionId: h.subscriberCode,
     raw: { event: h.event, product: h.productId, transaction: h.transaction },
+    // Cuenta nueva: usuario y contraseña = su correo de Hotmart. Si ya tenía cuenta, solo se le agrega el curso.
+    passwordIsEmail: true,
   });
   return "processed";
 }

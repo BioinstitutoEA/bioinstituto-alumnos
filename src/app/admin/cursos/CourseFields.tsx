@@ -186,7 +186,12 @@ export function CourseFields({
           <WixPlanPicker selected={course?.wix_plan_ids ?? []} plans={wixPlans} />
           <div>
             <label className="label">ID de producto Hotmart</label>
-            <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" placeholder="Si también se vende en Hotmart" />
+            <input name="hotmart_product_id" defaultValue={course?.hotmart_product_id ?? ""} className="input" inputMode="numeric" placeholder="p. ej. 4567890 (si también se vende en Hotmart)" />
+            <p className="mt-1 text-xs text-black/50">
+              Cada venta aprobada de ese producto inscribe sola a la persona como pagada, con el nombre y correo de Hotmart.
+              Si no tiene cuenta, se le crea con <strong>usuario y contraseña = su correo</strong> y se le envían sus datos;
+              si ya tiene, solo se le agrega este curso. El número está en Hotmart → Productos → (tu producto), junto al nombre.
+            </p>
           </div>
         </div>
       </details>
