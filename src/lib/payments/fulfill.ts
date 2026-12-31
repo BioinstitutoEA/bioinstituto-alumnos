@@ -178,7 +178,7 @@ export async function fulfillPayment(original: FulfillInput) {
   }
   if (!input.silent && (!found || original.kind === "full")) {
     const { sendPurchaseEmail } = await import("@/lib/email/purchase");
-    await sendPurchaseEmail(final.id).catch((e) => console.error("sendPurchaseEmail", e));
+    await sendPurchaseEmail(final.id, { existingAccount: !isNew }).catch((e) => console.error("sendPurchaseEmail", e));
     const { notifyAdminsNewEnrollment } = await import("@/lib/email/admin-notice");
     await notifyAdminsNewEnrollment({
       enrollmentId: final.id,
